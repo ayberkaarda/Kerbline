@@ -1,14 +1,17 @@
-import { type KeyboardEvent, useMemo, useRef } from 'react';
+import { useMemo } from 'react';
+import { Link } from 'react-router';
 import type { Courier, Order, Path } from '../api/client';
 import { usePaths } from '../api/queries';
 import type { Look, Way } from '../map/engine';
-import { CityMap, Pin, Tag, useCloser, useEngine, Ways } from '../map/CityMap';
+import { CityMap, Pin, Tag, useArrows, useCloser, useEngine, Ways } from '../map/CityMap';
+import type { Place } from '../map/projection';
 import { type Board } from '../live/board';
 import { atRisk, byId, type Doing, doing, isOnlyAsked, waiting } from '../live/derive';
 import { useMedia } from '../ui/useMedia';
 import { lasting, millis, spare } from '../ui/time';
 import { onSign } from '../ui/words';
 import { CourierMark, Legend } from './CourierMark';
+import { StopPins } from './StopPins';
 import './LiveMap.css';
 
 /** Each way is a request, so a big city gets only the one of the chosen courier. The stops are always there. */
@@ -52,8 +55,6 @@ export function LiveMap({ board, now, chosen, onChoose }: Props) {
 const CENTER = { latitude: 46.052, longitude: 14.506 };
 
 function OnTheMap({ board, now, chosen, onChoose, small }: Props & { small: boolean }) {
-  const engine = useEngine();
-  const group = useRef<HTMLDivElement>(null);
   const couriers = [...board.couriers.values()].filter(({ position }) => position !== null).sort(byId);
   const riding = couriers.filter(({ stops }) => stops.length > 0);
   const close = useCloser(0.3);
@@ -66,26 +67,14 @@ function OnTheMap({ board, now, chosen, onChoose, small }: Props & { small: bool
   const choose = (courier: Courier) => {
     onChoose(courier.id === chosen ? null : courier.id);
   };
-  /** The arrow keys go from courier to courier, in the order of their IDs. */
-  const onKeyDown = (event: KeyboardEvent) => {
-    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
-    const from = event.target instanceof HTMLElement ? event.target.dataset['courier'] : undefined;
-    if (step === undefined || from === undefined) return;
-    event.preventDefault();
-    const index = couriers.findIndex(({ id }) => id === from);
-    const next = couriers[(index + step + couriers.length) % couriers.length];
-    if (!next?.position) return;
-    engine.reveal(engine.city.project(next.position));
-    group.current?.querySelector<HTMLElement>(`[data-courier="${CSS.escape(next.id)}"]`)?.focus({
-      preventScroll: true,
-    });
-  };
+  const toCourier = useArrows(couriers.map(({ position }) => position as Place));
   const reachable = couriers.some(({ id }) => id === chosen) ? chosen : couriers[0]?.id;
 
   const risks = atRisk(board, now);
   const chosenCourier = chosen === null ? undefined : board.couriers.get(chosen);
   const chosenOrders = new Set(chosenCourier?.stops.map(({ orderId }) => orderId));
   const signs = byShop(waiting(board));
+  const toSign = useArrows(signs.map(([{ pickup }]) => pickup));
   // After a busy round there are many offers. Then only the chosen one is told, and the list has the others.
   const asked = couriers.filter(({ offer }) => offer !== null);
   const told = asked.length > 3 ? asked.filter(({ id }) => id === chosen) : asked;
@@ -135,29 +124,9 @@ function OnTheMap({ board, now, chosen, onChoose, small }: Props & { small: bool
           </Tag>
         ))}
 
-      {chosenCourier?.stops.map((stop, i) => (
-        <Pin
-          key={`${stop.kind} ${stop.orderId}`}
-          id={`chosen ${stop.kind} ${stop.orderId}`}
-          at={stop}
-          radius={small ? 9 : 13}
-          className="stop-pin"
-        >
-          <span
-            aria-hidden="true"
-            className={`stop-number on-map ${stop.kind === 'PICKUP' ? 'pickup' : 'dropoff'}`}
-          >
-            {i + 1}
-          </span>
-        </Pin>
-      ))}
+      {chosenCourier && <StopPins courier={chosenCourier} small={small} />}
 
-      <div
-        ref={group}
-        role="group"
-        aria-label="Couriers on the map, move with the arrow keys"
-        onKeyDown={onKeyDown}
-      >
+      <div {...toCourier} role="group" aria-label="Couriers on the map, move with the arrow keys">
         {couriers.map((courier) => (
           <Pin
             key={courier.id}
@@ -191,18 +160,30 @@ function OnTheMap({ board, now, chosen, onChoose, small }: Props & { small: bool
           </Tag>
         ))}
 
-      {signs.map(([first]) => (
-        <Pin
-          key={first.id}
-          id={`waiting ${first.id}`}
-          at={first.pickup}
-          radius={6}
-          solid={false}
-          className="under"
-        >
-          <span className="sign-foot" aria-hidden="true" />
-        </Pin>
-      ))}
+      {signs.length > 0 && (
+        <div {...toSign} role="group" aria-label="Orders without a courier, move with the arrow keys">
+          {signs.map(([first, ...others], i) => (
+            <Pin
+              key={first.id}
+              id={`waiting ${first.id}`}
+              at={first.pickup}
+              radius={6}
+              solid={false}
+              className="under"
+            >
+              {/* The sign itself is left out where it has no room, but its foot is always there. */}
+              <Link
+                to={`/orders/${first.id}`}
+                className="sign-foot"
+                aria-label={`#${first.id}${others.length > 0 ? ` and ${others.length} more` : ''} without a courier at ${first.pickup.name}, ${onSign(first, now)}`}
+                tabIndex={i === 0 ? 0 : -1}
+                draggable={false}
+                data-step=""
+              />
+            </Pin>
+          ))}
+        </div>
+      )}
       {signs.map(([first, ...others], i) => (
         <Tag key={first.id} at={first.pickup} rank={i} kind="post">
           <span className="map-sign yellow">

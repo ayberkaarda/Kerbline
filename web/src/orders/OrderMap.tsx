@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import type { Candidate, Courier, Order, Path } from '../api/client';
 import { CourierMark } from '../board/CourierMark';
+import { StopPins } from '../board/StopPins';
 import { isOver } from '../live/board';
 import { doing, isLost } from '../live/derive';
 import { CityMap, Pin, Tag, useEngine, Ways } from '../map/CityMap';
@@ -80,22 +81,7 @@ function OnTheMap({ order, courier, path, candidates, couriers, chosen, now, sma
   return (
     <>
       <Ways ways={ways} />
-      {stops.map((stop, i) => (
-        <Pin
-          key={`${stop.kind} ${stop.orderId}`}
-          id={`${stop.kind} ${stop.orderId}`}
-          at={stop}
-          radius={small ? 9 : 13}
-          className="stop-pin"
-        >
-          <span
-            aria-hidden="true"
-            className={`stop-number on-map ${stop.kind === 'PICKUP' ? 'pickup' : 'dropoff'}`}
-          >
-            {i + 1}
-          </span>
-        </Pin>
-      ))}
+      {courier && !isOver(order) && <StopPins courier={courier} small={small} />}
       {isOwn('PICKUP') < 0 && (
         <Pin id="pickup" at={order.pickup} radius={6} solid={false} className="under">
           <span className={order.state === 'PLACED' ? 'sign-foot' : 'sign-foot plain'} aria-hidden="true" />

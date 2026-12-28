@@ -1,5 +1,7 @@
 import {
   createContext,
+  type FocusEvent,
+  type KeyboardEvent,
   type ReactNode,
   useContext,
   useEffect,
@@ -50,6 +52,31 @@ export function useCloser(than: number): boolean {
     (changed) => engine.watch(changed),
     () => engine.scale >= than,
   );
+}
+
+const STEPS: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
+
+/**
+ * For a group of things on the map: the arrow keys go from one to the next. The things have the attribute `data-step`
+ * and stand in the order of their places. Only one of them should be reached with the Tab key.
+ */
+export function useArrows(places: Place[]) {
+  const engine = useEngine();
+  const ref = useRef<HTMLDivElement>(null);
+  const onKeyDown = (event: KeyboardEvent) => {
+    const step = STEPS[event.key];
+    const all = [...(ref.current?.querySelectorAll<HTMLElement>('[data-step]') ?? [])];
+    const from = all.indexOf(event.target as HTMLElement);
+    if (step === undefined || from < 0) return;
+    event.preventDefault();
+    all[(from + step + all.length) % all.length]?.focus({ preventScroll: true });
+  };
+  // However somebody gets there with the keyboard, it is on the screen then. A mouse is there already.
+  const onFocus = ({ target, currentTarget }: FocusEvent<HTMLElement>) => {
+    const place = places[[...currentTarget.querySelectorAll('[data-step]')].indexOf(target)];
+    if (place && target.matches(':focus-visible')) engine.reveal(engine.city.project(place));
+  };
+  return { ref, onKeyDown, onFocus };
 }
 
 interface Props {

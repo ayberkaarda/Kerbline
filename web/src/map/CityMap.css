@@ -1,6 +1,7 @@
 .map {
   position: relative;
-  overflow: hidden;
+  /* Something that gets the focus outside of the view must not scroll it. The map moves there itself. */
+  overflow: clip;
   background: var(--ground);
   cursor: grab;
   touch-action: none;

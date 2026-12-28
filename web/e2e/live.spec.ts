@@ -1,14 +1,13 @@
 import { expect } from '@playwright/test';
-import { isPhone, open, show, test } from './console';
+import { isPhone, open, row, show, test } from './console';
 
 test('an order appears by itself, with the reason why nobody has it', async ({ page, world }) => {
   await open(page);
   await show(page, 'No courier');
   await expect(page.getByText('Every order has a courier')).toBeVisible();
   const { id } = await world.order(8);
-  const row = page.getByRole('link', { name: new RegExp(`#${id}`) });
-  await expect(row).toContainText('8 units, more than anybody on duty can carry.');
-  await row.click();
+  await expect(row(page, id)).toContainText('8 units, more than anybody on duty can carry.');
+  await row(page, id).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(`#${id} has no courier`);
   await world.call('POST', `/v1/orders/${id}/cancel`);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(`#${id} was cancelled`);
@@ -20,11 +19,11 @@ test('a late order leads to its courier and to the reasons', async ({ page, worl
   await open(page, '/?courier=E-02');
   await show(page, 'At risk');
   await expect(page.getByText(/min late$/).last()).toBeVisible();
-  const row = page.getByRole('button', { name: /^E-06 to 9 Cinder Row/ });
-  await expect(row).toHaveAttribute('aria-pressed', 'false');
-  await row.click();
+  const risk = page.getByRole('button', { name: /^E-06 to 9 Cinder Row/ });
+  await expect(risk).toHaveAttribute('aria-pressed', 'false');
+  await risk.click();
   await expect(page).toHaveURL(/courier=E-06/);
-  await expect(row).toHaveAttribute('aria-pressed', 'true');
+  await expect(risk).toHaveAttribute('aria-pressed', 'true');
   await show(page, 'Couriers');
   await expect(page.getByText(`Pick up #${id} at Copper Ladle`)).toBeVisible();
   await page.getByRole('link', { name: /^See why E-06 was chosen/ }).click();
@@ -44,6 +43,29 @@ test('the couriers on the map can be reached with the arrow keys', async ({ page
   await expect(marker('E-06')).toBeInViewport();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/courier=E-06/);
+});
+
+test('the stops and the signs on the map lead to their orders without a mouse', async ({ page, world }) => {
+  const waiting = await world.order(8);
+  const given = await world.order(2);
+  await world.assign(given.id, 'E-02', 'Test');
+  await open(page, '/?courier=E-02');
+  const stops = page.getByRole('group', { name: /^Stops of E-02/ }).getByRole('link');
+  await expect(stops).toHaveCount(2);
+  await stops.first().focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(stops.last()).toBeFocused();
+  await expect(stops.last()).toHaveAccessibleName(new RegExp(`^Stop 2, drop #${given.id} at 9 Cinder Row`));
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(new RegExp(`/orders/${given.id}$`));
+
+  await page.goto('/?courier=E-02');
+  await page
+    .getByRole('group', { name: /^Orders without a courier/ })
+    .getByRole('link', { name: new RegExp(`^#${waiting.id} without a courier at Copper Ladle`) })
+    .press('Enter');
+  await expect(page).toHaveURL(new RegExp(`/orders/${waiting.id}$`));
+  for (const { id } of [waiting, given]) await world.call('POST', `/v1/orders/${id}/cancel`);
 });
 
 test('somebody who falls silent is shown as lost', async ({ page, world }) => {
@@ -70,7 +92,7 @@ test('a lost connection is said, and the page comes back by itself', async ({ pa
   // Nobody presses "Try now". The longest pause between two tries is 15 seconds.
   await expect(page.getByText('Sample data', { exact: true })).toBeVisible({ timeout: 20_000 });
   const { id } = await world.order(8);
-  await expect(page.getByRole('link', { name: new RegExp(`#${id}`) })).toBeVisible();
+  await expect(row(page, id)).toBeVisible();
   await world.call('POST', `/v1/orders/${id}/cancel`);
 });
 
