@@ -1,0 +1,224 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  /* The scrollbar is always there, so that a long page is not narrower than a short one. */
+  overflow-y: scroll;
+  background: var(--white);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  margin: 0;
+  color: var(--asphalt);
+  font-family: var(--font);
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
+h1,
+h2,
+p,
+ul,
+ol,
+dl,
+dd,
+fieldset {
+  margin: 0;
+  padding: 0;
+}
+ul,
+ol {
+  list-style: none;
+}
+
+h1 {
+  font-size: 2.125rem;
+  line-height: 2.5rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+h2 {
+  font-size: 1.25rem;
+  line-height: 1.625rem;
+  font-weight: 700;
+  letter-spacing: -0.005em;
+  overflow-wrap: anywhere;
+}
+p {
+  text-wrap-style: pretty;
+}
+b,
+strong {
+  font-weight: 700;
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+button {
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+button:disabled {
+  cursor: not-allowed;
+}
+a,
+button,
+input,
+textarea {
+  touch-action: manipulation;
+}
+a {
+  color: var(--damson);
+}
+svg {
+  display: block;
+  flex: none;
+}
+table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+th {
+  font-weight: 400;
+  text-align: left;
+}
+
+:is(a, button, input, textarea, [tabindex]):focus-visible {
+  outline: 3px solid var(--damson);
+  outline-offset: 2px;
+}
+/* Focused by the program after something has changed, not by the user. */
+[tabindex='-1']:focus {
+  outline: none;
+}
+::selection {
+  background: var(--damson-light);
+  color: var(--asphalt);
+}
+
+.muted {
+  color: var(--gravel);
+}
+.nowrap {
+  white-space: nowrap;
+}
+.late {
+  color: var(--brick);
+}
+.count {
+  color: var(--gravel);
+  font-weight: 500;
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.button {
+  display: inline-block;
+  min-height: 48px;
+  padding: 11px 22px;
+  border: 1.5px solid var(--gravel);
+  border-radius: 6px;
+  background: var(--white);
+  color: var(--asphalt);
+  font-size: 1rem;
+  line-height: 1.375rem;
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+  transition:
+    transform 120ms var(--ease-out),
+    background-color 120ms ease;
+}
+.button:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.button.primary,
+.button.dark,
+.button.danger {
+  border-color: transparent;
+  color: var(--white);
+}
+.button.primary {
+  background: var(--damson);
+}
+.button.dark {
+  background: var(--asphalt);
+}
+.button.danger {
+  background: var(--brick);
+}
+.button:disabled {
+  border-color: transparent;
+  background: var(--track);
+  color: var(--gravel);
+}
+.text-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--gravel);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--kerbstone);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+}
+.strong-link {
+  color: var(--damson);
+  font-weight: 600;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .button:hover:not(:disabled) {
+    background: var(--panel);
+  }
+  .button.primary:hover:not(:disabled) {
+    background: var(--damson-dark);
+  }
+  .button.dark:hover:not(:disabled) {
+    background: #3a3541;
+  }
+  .button.danger:hover:not(:disabled) {
+    background: var(--brick-dark);
+  }
+  .text-button:hover {
+    color: var(--asphalt);
+  }
+}
+@media (max-width: 45rem) {
+  h1 {
+    font-size: 1.625rem;
+    line-height: 2rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after,
+  ::backdrop {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
