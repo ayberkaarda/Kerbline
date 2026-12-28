@@ -181,11 +181,6 @@ export class MapEngine {
     this.refit(glide);
   }
 
-  reshow() {
-    this.untouched = true;
-    this.refit(true);
-  }
-
   /** Takes a point into view if it is not there. */
   reveal(point: Point) {
     const { x, y } = toScreen(this.view, this.size, point);

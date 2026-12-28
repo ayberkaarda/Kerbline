@@ -95,8 +95,11 @@ export function CityMap({ label, show, padding, showKey, className = '', corner,
     };
   }, []);
 
+  const showAll = (on: MapEngine, glide = false) => {
+    if (show.length > 0) on.show(show.map(on.city.project), padding, glide);
+  };
   useLayoutEffect(() => {
-    if (engine && show.length > 0) engine.show(show.map(engine.city.project), padding);
+    if (engine) showAll(engine);
     // Only a new key moves the map. Otherwise it would follow every courier.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [engine, showKey]);
@@ -148,7 +151,8 @@ export function CityMap({ label, show, padding, showKey, className = '', corner,
             aria-label="Show everything"
             title="Show everything"
             onClick={() => {
-              engine.reshow();
+              // Not what there was at the beginning, but what there is now.
+              showAll(engine, true);
             }}
           >
             <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16">
