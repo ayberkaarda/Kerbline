@@ -129,6 +129,7 @@
   }
   .header-state {
     align-items: center;
+    gap: 10px;
     margin-right: 0;
   }
   /* There is only room for what happened and since when. A screen reader says all of it. */
@@ -137,6 +138,11 @@
   }
   .header-lost b {
     display: block;
+    white-space: nowrap;
+  }
+  /* The time that it is now would only look like the time of the board. */
+  .header-state:has(.text-button) + .header-clock {
+    display: none;
   }
   .header-more {
     position: absolute;
