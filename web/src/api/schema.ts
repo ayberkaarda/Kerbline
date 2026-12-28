@@ -591,6 +591,9 @@ export interface components {
             courierId: string;
             note?: string;
         };
+        CancelRequest: {
+            reason?: string;
+        };
         AssignRequest: {
             courierId: string;
             /** Format: int64 */
@@ -777,8 +780,8 @@ export interface components {
         };
         InterventionView: {
             /** @enum {string} */
-            action: "ASSIGN" | "UNASSIGN" | "PIN" | "UNPIN";
-            courierId: string;
+            action: "ASSIGN" | "UNASSIGN" | "PIN" | "UNPIN" | "CANCEL";
+            courierId: string | null;
             reason: string;
             madeBy: string;
             /** Format: date-time */
@@ -1187,7 +1190,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CancelRequest"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {

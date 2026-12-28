@@ -113,14 +113,17 @@ test('the dialog works with the keyboard and changes nothing when it is left', a
   await world.call('POST', `/v1/orders/${id}/cancel`);
 });
 
-test('an order can be cancelled, and the dialog says that no reason is stored', async ({ page, world }) => {
+test('an order is cancelled only with a reason, which stays with it', async ({ page, world }) => {
   const { id } = await world.order(2);
   await open(page, `/orders/${id}`);
   await page.getByRole('button', { name: 'Cancel order' }).click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText('no reason is stored');
-  await dialog.getByRole('button', { name: `Cancel #${id}` }).click();
+  const confirm = dialog.getByRole('button', { name: `Cancel #${id}` });
+  await expect(confirm).toBeDisabled();
+  await dialog.getByRole('textbox', { name: /^Reason/ }).fill('The kitchen is closed');
+  await confirm.click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(`#${id} was cancelled`);
+  await expect(page.getByText('The kitchen is closed')).toBeVisible();
   await expect(page.getByRole('button', { name: /^Override/ })).toHaveCount(0);
   expect((await world.read(id)).state).toBe('CANCELLED');
 });

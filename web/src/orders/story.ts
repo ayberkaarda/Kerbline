@@ -36,24 +36,33 @@ export function story(order: Order, history: History | undefined): Event[] {
       add(endedAt, gaveUp({ courierId, ending }), 'courier', note);
     }
   }
+  const cancelled = history?.interventions.find(({ action }) => action === 'CANCEL');
   const pins = (history?.interventions ?? []).filter(({ action }) => action === 'PIN');
   for (const { action, courierId, reason, madeBy, madeAt } of history?.interventions ?? []) {
     switch (action) {
       case 'ASSIGN': {
         const pinned = pins.some((pin) => pin.madeAt === madeAt);
-        add(madeAt, `${madeBy} gave it to ${courierId}${pinned ? ' and pinned it' : ''}.`, 'person', reason);
+        add(
+          madeAt,
+          `${madeBy} gave it to ${courierId ?? 'a courier'}${pinned ? ' and pinned it' : ''}.`,
+          'person',
+          reason,
+        );
         break;
       }
       case 'UNASSIGN':
-        add(madeAt, `${madeBy} took it from ${courierId}.`, 'person', reason);
+        add(madeAt, `${madeBy} took it from ${courierId ?? 'its courier'}.`, 'person', reason);
         break;
       case 'PIN':
         if (!history?.interventions.some((each) => each.action === 'ASSIGN' && each.madeAt === madeAt)) {
-          add(madeAt, `${madeBy} pinned it to ${courierId}.`, 'person', reason);
+          add(madeAt, `${madeBy} pinned it to ${courierId ?? 'its courier'}.`, 'person', reason);
         }
         break;
       case 'UNPIN':
         add(madeAt, `${madeBy} took off the pin.`, 'person', reason);
+        break;
+      case 'CANCEL':
+        add(madeAt, `${madeBy} cancelled it.`, 'person', reason);
         break;
     }
   }
@@ -63,7 +72,7 @@ export function story(order: Order, history: History | undefined): Event[] {
     'courier',
   );
   add(order.deliveredAt, `${order.courierId ?? 'The courier'} delivered it.`, 'courier');
-  add(order.cancelledAt, 'It was cancelled.', 'shop');
+  if (cancelled === undefined) add(order.cancelledAt, 'It was cancelled.', 'shop');
   return events
     .map((event, i) => ({ event, i }))
     .sort((a, b) => millis(b.event.at) - millis(a.event.at) || b.i - a.i)

@@ -3,6 +3,28 @@ import { at, order } from '../test/samples';
 import { assignment, history } from '../test/service';
 import { story } from './story';
 
+it('says who cancelled it and why, once', () => {
+  const events = story(
+    order({ state: 'CANCELLED', placedAt: at(-9), cancelledAt: at(-1) }),
+    history({
+      assignments: [],
+      interventions: [
+        {
+          action: 'CANCEL',
+          courierId: null,
+          reason: 'The kitchen is closed',
+          madeBy: 'desk',
+          madeAt: at(-1),
+        },
+      ],
+    }),
+  );
+  expect(events.map(({ what, reason }) => [what, reason])).toEqual([
+    ['desk cancelled it.', 'The kitchen is closed'],
+    ['The shop placed it.', null],
+  ]);
+});
+
 it('tells what happened, the newest first', () => {
   const events = story(
     order({ state: 'ASSIGNED', courierId: 'K-06', placedAt: at(-9) }),

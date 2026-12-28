@@ -1,4 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
+import { useState } from 'react';
 import { answer, AnswerLost, type Order, reason } from '../api/client';
 import { useConsole } from '../app/console';
 import { Dialog } from '../ui/Dialog';
@@ -8,11 +9,15 @@ interface Props {
   onClose: (done: boolean) => void;
 }
 
-/** The API takes no reason for this, so the console does not ask for one that would be lost. */
 export function CancelDialog({ order, onClose }: Props) {
   const { api, live } = useConsole();
+  const [text, setText] = useState('');
+  const written = text.trim();
   const cancel = useMutation({
-    mutationFn: () => answer(api.POST('/v1/orders/{id}/cancel', { params: { path: { id: order.id } } })),
+    mutationFn: () =>
+      answer(
+        api.POST('/v1/orders/{id}/cancel', { params: { path: { id: order.id } }, body: { reason: written } }),
+      ),
     onSuccess: (changed) => {
       live.put(changed);
       onClose(true);
@@ -34,8 +39,22 @@ export function CancelDialog({ order, onClose }: Props) {
           : order.state === 'OFFERED'
             ? `${who}’s offer is withdrawn, and nobody will bring it.`
             : `${who} loses the order, and nobody will bring it.`}{' '}
-        This cannot be undone, and no reason is stored.
+        This cannot be undone.
       </p>
+      <label className="override-label" htmlFor="reason">
+        Reason <span className="muted">(required, stays with the order)</span>
+      </label>
+      <textarea
+        id="reason"
+        rows={2}
+        maxLength={500}
+        required
+        value={text}
+        disabled={cancel.isPending}
+        onChange={(event) => {
+          setText(event.target.value);
+        }}
+      />
       <div role="alert">
         {cancel.isError && (
           <p className="dialog-warning">
@@ -60,7 +79,7 @@ export function CancelDialog({ order, onClose }: Props) {
         <button
           type="button"
           className="button danger"
-          disabled={cancel.isPending}
+          disabled={cancel.isPending || written === ''}
           onClick={() => {
             cancel.mutate();
           }}
