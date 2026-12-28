@@ -37,12 +37,15 @@ export class AnswerLost extends Error {
   }
 }
 
-/** Sends every request with the key. `onKeyRefused` is called when the server does not accept it any more. */
-export function createApi(key: string, onKeyRefused: () => void, send: typeof fetch = fetch): Api {
+/**
+ * Sends every request with the key, until the session is closed. `onKeyRefused` is called when the server does not
+ * accept it any more.
+ */
+export function createApi(key: string, onKeyRefused: () => void, closed: AbortSignal): Api {
   const api = createClient<paths>({
     baseUrl: window.location.origin,
     // For a connection that died without a word. The server itself gives up earlier.
-    fetch: (request) => send(request, { signal: AbortSignal.timeout(40_000) }),
+    fetch: (request) => fetch(request, { signal: AbortSignal.any([AbortSignal.timeout(40_000), closed]) }),
   });
   api.use({
     onRequest({ request }) {

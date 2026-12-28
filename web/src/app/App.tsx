@@ -53,6 +53,7 @@ export function App({ config }: { config: Config }): ReactNode {
       <SignedIn
         session={session}
         signOut={() => {
+          session.close();
           leave('');
         }}
       />

@@ -13,6 +13,8 @@ export interface Session {
   sample: boolean;
   /** Whether the key may decide things, or only look. */
   mayDispatch: boolean;
+  /** Ends every request that is still open, so that nothing goes on with a key that somebody has put away. */
+  close: () => void;
 }
 
 /**
@@ -42,11 +44,14 @@ export async function openSession(
   // A header cannot carry anything else, so this can never be a key.
   if (!/^[\x21-\x7e]+$/.test(key)) throw new KeyRefused('This is not a key. Keys have no spaces.');
   let opened = false;
+  const closed = new AbortController();
   const refused = () => {
     // A late answer to an earlier key must not end the session of the next one.
-    if (opened && keptKey() === key) onKeyRefused();
+    if (!opened || keptKey() !== key) return;
+    closed.abort();
+    onKeyRefused();
   };
-  const api = createApi(key, refused);
+  const api = createApi(key, refused, closed.signal);
   const me = await answer(api.GET('/v1/me')).catch((error: unknown) => {
     if (error instanceof Refused && error.status === 401) {
       throw new KeyRefused('The server does not accept this key. It may have been revoked.');
@@ -63,5 +68,8 @@ export async function openSession(
     listen: createListen(key, refused),
     sample: key === sampleKey,
     mayDispatch: me.role === 'DISPATCHER' || me.role === 'ADMIN',
+    close: () => {
+      closed.abort();
+    },
   };
 }

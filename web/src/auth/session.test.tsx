@@ -1,7 +1,7 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { http, HttpResponse } from 'msw';
-import { describe, expect, it } from 'vitest';
+import { delay, http, HttpResponse } from 'msw';
+import { describe, expect, it, vi } from 'vitest';
 import { App } from '../app/App';
 import { openConsole } from '../test/console';
 import { asRole, KEY, problem, service } from '../test/service';
@@ -46,6 +46,35 @@ describe('signing out', () => {
     await user.click(await screen.findByRole('button', { name: 'Sign out' }));
     expect(await screen.findByLabelText('API key')).toBeVisible();
     expect(sessionStorage.getItem('kerbline.key')).toBeNull();
+  });
+  it('is possible while the board cannot be loaded', async () => {
+    service.use(http.get('*/v1/board', () => problem(503, 'busy', 'The database is busy.')));
+    const user = await openConsole('/');
+    expect(await screen.findByText('The board could not be loaded yet.')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Sign out' }));
+    expect(await screen.findByLabelText('API key')).toBeVisible();
+  });
+  it('ends what is still being read, and stops the clock', async () => {
+    const signals: (AbortSignal | null | undefined)[] = [];
+    const send = globalThis.fetch;
+    vi.spyOn(globalThis, 'fetch').mockImplementation((what, how) => {
+      if (what instanceof Request && what.url.endsWith('/history')) signals.push(how?.signal);
+      return send(what, how);
+    });
+    const stopped = vi.spyOn(globalThis, 'clearInterval');
+    const started = vi.spyOn(globalThis, 'setInterval');
+    service.use(http.get('*/v1/orders/:id/history', () => delay('infinite')));
+    const user = await openConsole('/orders/4128');
+    await waitFor(() => {
+      expect(signals).not.toHaveLength(0);
+    });
+    expect(signals.map((signal) => signal?.aborted)).not.toContain(true);
+    const clock = started.mock.results.find((_, i) => started.mock.calls[i]?.[1] === 1_000);
+    expect(clock).toBeDefined();
+    await user.click(await screen.findByRole('button', { name: 'Sign out' }));
+    await screen.findByLabelText('API key');
+    expect(signals.map((signal) => signal?.aborted)).not.toContain(false);
+    expect(stopped).toHaveBeenCalledWith(clock?.value);
   });
   it('happens by itself when the key is revoked', async () => {
     service.use(http.get('*/v1/board', () => problem(401, 'unauthenticated', 'A valid key is needed.')));

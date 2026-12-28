@@ -27,18 +27,28 @@ export function useTitle(title: string) {
   }, [title]);
 }
 
+/** One clock for the whole page. It runs only while somebody looks at it. */
 const ticking = new Set<() => void>();
-let second = Math.floor(Date.now() / 1_000);
-setInterval(() => {
-  second = Math.floor(Date.now() / 1_000);
-  ticking.forEach((tell) => {
-    tell();
-  });
-}, 1_000);
+const read = () => Math.floor(Date.now() / 1_000);
+let second = read();
+let clock: ReturnType<typeof setInterval> | undefined;
 const onTick = (tell: () => void) => {
+  if (ticking.size === 0) {
+    second = read();
+    clock = setInterval(() => {
+      second = read();
+      ticking.forEach((each) => {
+        each();
+      });
+    }, 1_000);
+  }
   ticking.add(tell);
-  return () => ticking.delete(tell);
+  return () => {
+    ticking.delete(tell);
+    if (ticking.size === 0) clearInterval(clock);
+  };
 };
+const currentSecond = () => (ticking.size === 0 ? read() : second);
 
 export interface Moment {
   /** By the clock of the server, a new one each second. */
@@ -52,7 +62,7 @@ export interface Moment {
 
 export function useMoment(): Moment {
   const { status, ahead } = useLive();
-  const now = useSyncExternalStore(onTick, () => second) * 1_000 + ahead;
+  const now = useSyncExternalStore(onTick, currentSecond) * 1_000 + ahead;
   const since = 'since' in status ? status.since : null;
   return { now, known: since === null ? now : Math.min(since, now) };
 }
