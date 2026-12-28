@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -40,6 +41,13 @@ class OrderTest {
         order.put("readyAt", Instant.now().plus(Duration.ofHours(1)).toString());
         assertThat(api.admin().post("/v1/orders", order).expect(400).body().toString())
                 .contains("dueUntilPossible");
+
+        // The database cannot tell these two apart.
+        order = City.order(2, Duration.ofMinutes(30));
+        Instant ready = Instant.now().truncatedTo(ChronoUnit.SECONDS).plusSeconds(600);
+        order.put("readyAt", ready.plusNanos(100).toString());
+        order.put("dueUntil", ready.plusNanos(101).toString());
+        assertThat(api.admin().post("/v1/orders", order).problem(400)).isEqualTo("invalid_request");
 
         assertThat(api.admin()
                         .post("/v1/orders", past(City.order(2, Duration.ofMinutes(30))))
