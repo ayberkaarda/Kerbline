@@ -16,6 +16,14 @@ describe('what is possible', () => {
   it('leaves out the one who has the order already', () => {
     expect(options(candidates, 'K-07').open.map(({ courierId }) => courierId)).toEqual(['K-06', 'K-04']);
   });
+  it('says only how much later another order gets, which may have been late before', () => {
+    const [, second] = candidates;
+    const other = { obstacle: 'BREAKS_PROMISE', obstacleOrderId: 4121, obstacleMinutes: 2 } as const;
+    expect(second && warning({ ...second, ...other }, order())).toMatchObject({
+      text: '#4121, which K-06 has already, is late by 2 min more than without this. Its recipient sees the new time.',
+      short: '#4121 late by 2 min more',
+    });
+  });
   it('warns about a broken promise', () => {
     const [, , late] = candidates;
     expect(late && warning(late, order())).toMatchObject({

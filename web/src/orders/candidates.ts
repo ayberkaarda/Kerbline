@@ -36,7 +36,10 @@ const min = (minutes: number) =>
 const lateBy = ({ deliveryAt, obstacleMinutes }: Candidate, order: Order) =>
   deliveryAt ? Math.max(minutesBetween(order.dueUntil, deliveryAt), 1) : whole(obstacleMinutes);
 
-/** Why somebody is out, in a few words. */
+/**
+ * Why somebody is out, in a few words. The minutes of BREAKS_PROMISE are only those that this order adds, because the
+ * other one may have been late before.
+ */
 export function obstacle(candidate: Candidate, order: Order, courier?: Courier): string | null {
   switch (candidate.obstacle) {
     case null:
@@ -48,7 +51,7 @@ export function obstacle(candidate: Candidate, order: Order, courier?: Courier):
     case 'BREAKS_PROMISE':
       return candidate.obstacleOrderId === null
         ? 'Breaks a promise'
-        : `Makes #${candidate.obstacleOrderId} ${whole(candidate.obstacleMinutes)} min late`;
+        : `#${candidate.obstacleOrderId} late by ${whole(candidate.obstacleMinutes)} min more`;
     case 'SHIFT_ENDS':
       return `Shift ends ${whole(candidate.obstacleMinutes)} min too early`;
     case 'REFUSED':
@@ -111,7 +114,7 @@ export function explained(
     case 'TOO_LATE':
       return `Breaks the promise. It would arrive at ${candidate.deliveryAt ? clock(candidate.deliveryAt) : 'an unknown time'}, ${lateBy(candidate, order)} min late.`;
     case 'BREAKS_PROMISE':
-      return `Breaks a promise. ${candidate.obstacleOrderId === null ? 'Another order' : `#${candidate.obstacleOrderId}`} would arrive ${whole(candidate.obstacleMinutes)} min late.`;
+      return `Breaks a promise. ${candidate.obstacleOrderId === null ? 'Another order' : `#${candidate.obstacleOrderId}`} would be late by ${whole(candidate.obstacleMinutes)} min more than without this order.`;
     case 'SHIFT_ENDS':
       return `It would be done ${whole(candidate.obstacleMinutes)} min after the end of the shift.`;
     case 'REFUSED': {

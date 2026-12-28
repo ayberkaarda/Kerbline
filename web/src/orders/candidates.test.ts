@@ -44,7 +44,10 @@ describe('explained', () => {
       obstacleOrderId: 4121,
       obstacleMinutes: 3.2,
     });
-    expect(explained(other, all, order())).toBe('Breaks a promise. #4121 would arrive 3 min late.');
+    expect(obstacle(other, order())).toBe('#4121 late by 3 min more');
+    expect(explained(other, all, order())).toBe(
+      'Breaks a promise. #4121 would be late by 3 min more than without this order.',
+    );
   });
   it('remembers what somebody did with the order', () => {
     const refused = candidate('K-02', { obstacle: 'REFUSED' });

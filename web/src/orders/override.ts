@@ -37,12 +37,15 @@ export function warning(to: Candidate, order: Order): { title: string; text: str
         short: late,
       };
     }
-    case 'BREAKS_PROMISE':
+    case 'BREAKS_PROMISE': {
+      // Only what is added. The other order may have been late before.
+      const other = to.obstacleOrderId === null ? null : `#${to.obstacleOrderId}`;
       return {
         title: 'This breaks a promise.',
-        text: `${to.obstacleOrderId === null ? 'Another order' : `#${to.obstacleOrderId}`}, which ${to.courierId} has already, arrives ${minutes} min late. Its recipient sees the new time.`,
-        short: `${to.obstacleOrderId === null ? 'another order' : `#${to.obstacleOrderId}`} ${minutes} min late`,
+        text: `${other ?? 'Another order'}, which ${to.courierId} has already, is late by ${minutes} min more than without this. Its recipient sees the new time.`,
+        short: `${other ?? 'another order'} late by ${minutes} min more`,
       };
+    }
     case 'SHIFT_ENDS':
       return {
         title: 'This is longer than the shift.',
