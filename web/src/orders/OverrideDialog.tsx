@@ -346,6 +346,8 @@ interface ConfirmProps extends Reviewed {
 function Confirm({ decision, order, holder, arrivesNow, text, busy, title, onBack, onSave }: ConfirmProps) {
   // On a phone this button is where the one before was, so the second half of a double tap must not count.
   const since = useRef(Infinity);
+  // A second click can come before the page shows that the first one has counted.
+  const sent = useRef(false);
   useEffect(() => {
     since.current = performance.now();
   }, []);
@@ -406,7 +408,9 @@ function Confirm({ decision, order, holder, arrivesNow, text, busy, title, onBac
           className={`button ${serious ? 'danger' : 'primary'}`}
           disabled={busy}
           onClick={() => {
-            if (performance.now() - since.current >= DOUBLE_TAP) onSave();
+            if (sent.current || performance.now() - since.current < DOUBLE_TAP) return;
+            sent.current = true;
+            onSave();
           }}
         >
           {busy

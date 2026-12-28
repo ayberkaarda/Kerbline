@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 import type { Order } from '../api/client';
@@ -26,8 +26,8 @@ describe('what is possible', () => {
 });
 
 it('tells a plan that changed from an order that is somewhere else', () => {
-  const what = (act: 'pin' | 'drop', state: Order['state']) =>
-    failure('changed', '', { act, to: null }, order({ state, courierId: 'K-07' })).what;
+  const what = (does: 'pin' | 'drop', state: Order['state']) =>
+    failure('changed', '', { act: does, to: null }, order({ state, courierId: 'K-07' })).what;
   expect(what('pin', 'OFFERED')).toBe('K-07’s plan changed while you were deciding.');
   expect(what('pin', 'ASSIGNED')).toBe('Something happened to #4128 while you were deciding.');
   expect(what('drop', 'OFFERED')).toBe('Something happened to #4128 while you were deciding.');
@@ -104,9 +104,9 @@ describe('the dialog', () => {
   });
 
   /** Decides something, up to the last click. */
-  const decide = async (act: string) => {
+  const decide = async (what: string) => {
     const { user, dialog } = await start();
-    await user.click(dialog.getByRole('radio', { name: act }));
+    await user.click(dialog.getByRole('radio', { name: what }));
     await user.type(dialog.getByLabelText(/^Reason/), 'Knows the way');
     await user.click(dialog.getByRole('button', { name: 'Review' }));
     await settled();
@@ -131,6 +131,20 @@ describe('the dialog', () => {
     await waitFor(() => {
       expect(sent).toEqual([{ reason: 'Knows the way', courierId: 'K-07', version: 3, pin: true }]);
     });
+  });
+
+  it('sends one request for two quick clicks', async () => {
+    const sent = listen('unassign');
+    const { dialog } = await decide('Unassign');
+    const confirm = dialog.getByRole('button', { name: 'Unassign #4128' });
+    act(() => {
+      confirm.click();
+      confirm.click();
+    });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    expect(sent).toHaveLength(1);
   });
 
   it('says who has the order as far as somebody saw', async () => {
