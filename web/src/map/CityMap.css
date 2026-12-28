@@ -1,0 +1,215 @@
+.map {
+  position: relative;
+  overflow: hidden;
+  background: var(--ground);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  isolation: isolate;
+}
+.map[data-dragging] {
+  cursor: grabbing;
+}
+/* In the middle of a page one finger scrolls the page, and two move the map. */
+.map.in-page {
+  touch-action: pan-y;
+}
+.map > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.map > .map-lines {
+  z-index: 2;
+  pointer-events: none;
+}
+
+.pin,
+.tag {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+.pin {
+  z-index: 4;
+  translate: -50% -50%;
+}
+.tag {
+  z-index: 5;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.tag-place {
+  z-index: 1;
+}
+.tag-post {
+  z-index: 6;
+}
+.tag[data-hidden] {
+  visibility: hidden;
+}
+
+.map-district {
+  display: block;
+  color: var(--gravel);
+  font-size: 0.9375rem;
+  line-height: 1.125rem;
+}
+
+.map-tag {
+  display: block;
+  padding: 3px 9px;
+  border-radius: 6px;
+  background: var(--white);
+  color: var(--asphalt);
+  font-size: 0.875rem;
+  line-height: 1.125rem;
+  font-weight: 600;
+}
+.map-tag.late {
+  color: var(--brick);
+}
+
+/* A sign on a post. The post ends where the order is. */
+.map-sign {
+  position: relative;
+  display: block;
+  padding: 5px 11px 6px;
+  border: 2px solid var(--asphalt);
+  border-radius: 6px;
+  background: var(--white);
+  color: var(--asphalt);
+}
+.map-sign::after {
+  content: '';
+  position: absolute;
+  top: calc(100% + 1px);
+  left: calc(var(--foot) - 3.5px);
+  width: 3px;
+  height: calc(var(--post) + 1px - var(--gap));
+  background: var(--asphalt);
+}
+.map-sign.yellow {
+  background: var(--yellow);
+}
+.map-sign b {
+  display: block;
+  font-size: 1.25rem;
+  line-height: 1.4375rem;
+  font-weight: 700;
+}
+.map-sign span {
+  display: block;
+  max-width: 8.5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.875rem;
+  line-height: 1.0625rem;
+  font-weight: 500;
+}
+.tag[data-compact] .map-sign {
+  padding: 2px 7px;
+}
+.tag[data-compact] .map-sign b {
+  font-size: 0.9375rem;
+  line-height: 1.125rem;
+}
+.tag[data-compact] .map-sign span {
+  display: none;
+}
+
+.map-zoom {
+  position: absolute;
+  z-index: 8;
+  top: 16px;
+  right: 16px;
+  display: grid;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--white);
+}
+.map-zoom button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--asphalt);
+  cursor: pointer;
+}
+.map-zoom button + button {
+  border-top: 1px solid var(--kerbstone);
+}
+.map-zoom path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+.map-zoom button:focus-visible {
+  outline-offset: -3px;
+}
+
+.map-source {
+  position: absolute;
+  z-index: 7;
+  right: 12px;
+  bottom: 10px;
+  padding: 2px 8px;
+  border-radius: 5px;
+  background: var(--white);
+  color: var(--gravel);
+  font-size: 0.8125rem;
+  line-height: 1.0625rem;
+  text-decoration: none;
+}
+.map-source:hover {
+  color: var(--asphalt);
+  text-decoration: underline;
+}
+
+.map-failed {
+  position: absolute;
+  z-index: 7;
+  top: 16px;
+  left: 16px;
+  padding: 8px 14px;
+  border-radius: 6px;
+  background: var(--white);
+}
+
+@media (max-width: 45rem) {
+  .map-district {
+    display: none;
+  }
+  .map-zoom {
+    top: 8px;
+    right: 8px;
+  }
+  .map-zoom button {
+    width: 44px;
+    height: 44px;
+  }
+  /* Two fingers do that better, and the map is small. */
+  .map-zoom button:not(:last-child) {
+    display: none;
+  }
+  .map-zoom button + button {
+    border-top: 0;
+  }
+  .map-source {
+    right: 6px;
+    bottom: 6px;
+    padding: 1px 6px;
+    font-size: 0.75rem;
+    line-height: 1rem;
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .map-zoom button:hover {
+    background: var(--panel);
+  }
+}
