@@ -1,0 +1,1324 @@
+{
+  "openapi" : "3.1.0",
+  "info" : {
+    "title" : "Kerbline API",
+    "description" : "Orders, couriers and assignments of the dispatch. Every call needs an API key.",
+    "version" : "v1"
+  },
+  "servers" : [
+    {
+      "url" : "/"
+    }
+  ],
+  "security" : [
+    {
+      "key" : [ ]
+    }
+  ],
+  "paths" : {
+    "/v1/positions" : {
+      "post" : {
+        "tags" : [
+          "position-controller"
+        ],
+        "operationId" : "receive",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PositionsRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "202" : {
+            "description" : "Accepted",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Received"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orders" : {
+      "get" : {
+        "tags" : [
+          "order-controller"
+        ],
+        "operationId" : "list",
+        "parameters" : [
+          {
+            "name" : "state",
+            "in" : "query",
+            "required" : false,
+            "schema" : {
+              "type" : [
+                "string",
+                "null"
+              ],
+              "enum" : [
+                "PLACED",
+                "ASSIGNED",
+                "PICKED_UP",
+                "DELIVERED",
+                "CANCELLED"
+              ]
+            }
+          },
+          {
+            "name" : "before",
+            "in" : "query",
+            "required" : false,
+            "schema" : {
+              "type" : "integer",
+              "format" : "int64",
+              "default" : 9223372036854775807
+            }
+          },
+          {
+            "name" : "limit",
+            "in" : "query",
+            "required" : false,
+            "schema" : {
+              "type" : "integer",
+              "format" : "int32",
+              "default" : 50,
+              "maximum" : 200,
+              "minimum" : 1
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Orders"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post" : {
+        "tags" : [
+          "order-controller"
+        ],
+        "operationId" : "place",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PlaceOrderRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrderView"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orders/{id}/picked-up" : {
+      "post" : {
+        "tags" : [
+          "work-controller"
+        ],
+        "operationId" : "pickedUp",
+        "parameters" : [
+          {
+            "name" : "id",
+            "in" : "path",
+            "required" : true,
+            "schema" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          }
+        ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CourierRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrderView"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orders/{id}/delivered" : {
+      "post" : {
+        "tags" : [
+          "work-controller"
+        ],
+        "operationId" : "delivered",
+        "parameters" : [
+          {
+            "name" : "id",
+            "in" : "path",
+            "required" : true,
+            "schema" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          }
+        ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CourierRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrderView"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orders/{id}/cancel" : {
+      "post" : {
+        "tags" : [
+          "work-controller"
+        ],
+        "operationId" : "cancel",
+        "parameters" : [
+          {
+            "name" : "id",
+            "in" : "path",
+            "required" : true,
+            "schema" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrderView"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/keys" : {
+      "get" : {
+        "tags" : [
+          "key-controller"
+        ],
+        "operationId" : "list_1",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Keys"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post" : {
+        "tags" : [
+          "key-controller"
+        ],
+        "operationId" : "create",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateKey"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "description" : "Created",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CreatedKey"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/couriers" : {
+      "get" : {
+        "tags" : [
+          "courier-controller"
+        ],
+        "operationId" : "list_2",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CouriersView"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post" : {
+        "tags" : [
+          "courier-controller"
+        ],
+        "operationId" : "add",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AddCourierRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CourierView"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/couriers/{id}/start-shift" : {
+      "post" : {
+        "tags" : [
+          "courier-controller"
+        ],
+        "operationId" : "startShift",
+        "parameters" : [
+          {
+            "name" : "id",
+            "in" : "path",
+            "required" : true,
+            "schema" : {
+              "type" : "string"
+            }
+          }
+        ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ShiftRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CourierView"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/couriers/{id}/end-shift" : {
+      "post" : {
+        "tags" : [
+          "courier-controller"
+        ],
+        "operationId" : "endShift",
+        "parameters" : [
+          {
+            "name" : "id",
+            "in" : "path",
+            "required" : true,
+            "schema" : {
+              "type" : "string"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CourierView"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orders/{id}" : {
+      "get" : {
+        "tags" : [
+          "order-controller"
+        ],
+        "operationId" : "order",
+        "parameters" : [
+          {
+            "name" : "id",
+            "in" : "path",
+            "required" : true,
+            "schema" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrderView"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/me" : {
+      "get" : {
+        "tags" : [
+          "me-controller"
+        ],
+        "operationId" : "me",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Me"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/couriers/{id}" : {
+      "get" : {
+        "tags" : [
+          "courier-controller"
+        ],
+        "operationId" : "courier",
+        "parameters" : [
+          {
+            "name" : "id",
+            "in" : "path",
+            "required" : true,
+            "schema" : {
+              "type" : "string"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CourierView"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/keys/{id}" : {
+      "delete" : {
+        "tags" : [
+          "key-controller"
+        ],
+        "operationId" : "revoke",
+        "parameters" : [
+          {
+            "name" : "id",
+            "in" : "path",
+            "required" : true,
+            "schema" : {
+              "type" : "string"
+            }
+          }
+        ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components" : {
+    "schemas" : {
+      "PositionRequest" : {
+        "type" : "object",
+        "properties" : {
+          "courierId" : {
+            "type" : "string",
+            "pattern" : "[A-Za-z0-9][A-Za-z0-9._-]{0,39}"
+          },
+          "at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "latitude" : {
+            "type" : "number",
+            "format" : "double",
+            "maximum" : 90,
+            "minimum" : -90
+          },
+          "longitude" : {
+            "type" : "number",
+            "format" : "double",
+            "maximum" : 180,
+            "minimum" : -180
+          }
+        },
+        "required" : [
+          "at",
+          "courierId",
+          "latitude",
+          "longitude"
+        ]
+      },
+      "PositionsRequest" : {
+        "type" : "object",
+        "properties" : {
+          "positions" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/PositionRequest"
+            },
+            "maxItems" : 500,
+            "minItems" : 0
+          }
+        },
+        "required" : [
+          "positions"
+        ]
+      },
+      "Received" : {
+        "type" : "object",
+        "properties" : {
+          "received" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [
+          "received"
+        ]
+      },
+      "Place" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string",
+            "maxLength" : 200,
+            "minLength" : 0,
+            "pattern" : "\\P{Cntrl}*"
+          },
+          "latitude" : {
+            "type" : "number",
+            "format" : "double",
+            "maximum" : 90,
+            "minimum" : -90
+          },
+          "longitude" : {
+            "type" : "number",
+            "format" : "double",
+            "maximum" : 180,
+            "minimum" : -180
+          }
+        },
+        "required" : [
+          "latitude",
+          "longitude",
+          "name"
+        ]
+      },
+      "PlaceOrderRequest" : {
+        "type" : "object",
+        "properties" : {
+          "reference" : {
+            "type" : "string",
+            "maxLength" : 100,
+            "minLength" : 0,
+            "pattern" : "\\P{Cntrl}*"
+          },
+          "pickup" : {
+            "$ref" : "#/components/schemas/Place"
+          },
+          "dropoff" : {
+            "$ref" : "#/components/schemas/Place"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 100,
+            "minimum" : 1
+          },
+          "readyAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "dueFrom" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "dueUntil" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        },
+        "required" : [
+          "dropoff",
+          "dueFrom",
+          "dueUntil",
+          "pickup",
+          "readyAt",
+          "reference",
+          "size"
+        ]
+      },
+      "OrderView" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "reference" : {
+            "type" : "string"
+          },
+          "state" : {
+            "type" : "string",
+            "enum" : [
+              "PLACED",
+              "ASSIGNED",
+              "PICKED_UP",
+              "DELIVERED",
+              "CANCELLED"
+            ]
+          },
+          "pickup" : {
+            "$ref" : "#/components/schemas/PlaceView"
+          },
+          "dropoff" : {
+            "$ref" : "#/components/schemas/PlaceView"
+          },
+          "size" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "readyAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "dueFrom" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "dueUntil" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "placedAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "courierId" : {
+            "type" : [
+              "string",
+              "null"
+            ]
+          },
+          "pickedUpAt" : {
+            "type" : [
+              "string",
+              "null"
+            ],
+            "format" : "date-time"
+          },
+          "deliveredAt" : {
+            "type" : [
+              "string",
+              "null"
+            ],
+            "format" : "date-time"
+          },
+          "cancelledAt" : {
+            "type" : [
+              "string",
+              "null"
+            ],
+            "format" : "date-time"
+          }
+        },
+        "required" : [
+          "cancelledAt",
+          "courierId",
+          "deliveredAt",
+          "dropoff",
+          "dueFrom",
+          "dueUntil",
+          "id",
+          "pickedUpAt",
+          "pickup",
+          "placedAt",
+          "readyAt",
+          "reference",
+          "size",
+          "state"
+        ]
+      },
+      "PlaceView" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string"
+          },
+          "latitude" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "longitude" : {
+            "type" : "number",
+            "format" : "double"
+          }
+        },
+        "required" : [
+          "latitude",
+          "longitude",
+          "name"
+        ]
+      },
+      "CourierRequest" : {
+        "type" : "object",
+        "properties" : {
+          "courierId" : {
+            "type" : "string",
+            "minLength" : 1
+          }
+        },
+        "required" : [
+          "courierId"
+        ]
+      },
+      "CreateKey" : {
+        "type" : "object",
+        "properties" : {
+          "name" : {
+            "type" : "string",
+            "maxLength" : 100,
+            "minLength" : 0,
+            "pattern" : "\\P{Cntrl}*"
+          },
+          "role" : {
+            "type" : "string",
+            "enum" : [
+              "READER",
+              "SHOP",
+              "GATEWAY",
+              "DISPATCHER",
+              "ADMIN"
+            ]
+          }
+        },
+        "required" : [
+          "name",
+          "role"
+        ]
+      },
+      "CreatedKey" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "role" : {
+            "type" : "string",
+            "enum" : [
+              "READER",
+              "SHOP",
+              "GATEWAY",
+              "DISPATCHER",
+              "ADMIN"
+            ]
+          },
+          "secret" : {
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "id",
+          "name",
+          "role",
+          "secret"
+        ]
+      },
+      "AddCourierRequest" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string",
+            "pattern" : "[A-Za-z0-9][A-Za-z0-9._-]{0,39}"
+          },
+          "vehicle" : {
+            "type" : "string",
+            "enum" : [
+              "BIKE",
+              "SCOOTER",
+              "CAR"
+            ]
+          },
+          "capacity" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 100,
+            "minimum" : 1
+          }
+        },
+        "required" : [
+          "capacity",
+          "id",
+          "vehicle"
+        ]
+      },
+      "CourierView" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "vehicle" : {
+            "type" : "string",
+            "enum" : [
+              "BIKE",
+              "SCOOTER",
+              "CAR"
+            ]
+          },
+          "capacity" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "onBoard" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "onDuty" : {
+            "type" : "boolean"
+          },
+          "shiftEndsAt" : {
+            "type" : [
+              "string",
+              "null"
+            ],
+            "format" : "date-time"
+          },
+          "position" : {
+            "anyOf" : [
+              {
+                "$ref" : "#/components/schemas/PositionView"
+              },
+              {
+                "type" : "null"
+              }
+            ]
+          },
+          "stops" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/StopView"
+            }
+          }
+        },
+        "required" : [
+          "capacity",
+          "id",
+          "onBoard",
+          "onDuty",
+          "position",
+          "shiftEndsAt",
+          "stops",
+          "vehicle"
+        ]
+      },
+      "PositionView" : {
+        "type" : "object",
+        "properties" : {
+          "latitude" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "longitude" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "at" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "fresh" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [
+          "at",
+          "fresh",
+          "latitude",
+          "longitude"
+        ]
+      },
+      "StopView" : {
+        "type" : "object",
+        "properties" : {
+          "orderId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "kind" : {
+            "type" : "string",
+            "enum" : [
+              "PICKUP",
+              "DROPOFF"
+            ]
+          },
+          "latitude" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "longitude" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "loadAfter" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "arrivesAt" : {
+            "type" : [
+              "string",
+              "null"
+            ],
+            "format" : "date-time"
+          }
+        },
+        "required" : [
+          "arrivesAt",
+          "kind",
+          "latitude",
+          "loadAfter",
+          "longitude",
+          "orderId"
+        ]
+      },
+      "ShiftRequest" : {
+        "type" : "object",
+        "properties" : {
+          "endsAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        },
+        "required" : [
+          "endsAt"
+        ]
+      },
+      "Orders" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/OrderView"
+            }
+          },
+          "next" : {
+            "type" : [
+              "integer",
+              "null"
+            ],
+            "format" : "int64"
+          }
+        },
+        "required" : [
+          "items",
+          "next"
+        ]
+      },
+      "Me" : {
+        "type" : "object",
+        "properties" : {
+          "keyId" : {
+            "type" : "string"
+          },
+          "keyName" : {
+            "type" : "string"
+          },
+          "role" : {
+            "type" : "string",
+            "enum" : [
+              "READER",
+              "SHOP",
+              "GATEWAY",
+              "DISPATCHER",
+              "ADMIN"
+            ]
+          }
+        },
+        "required" : [
+          "keyId",
+          "keyName",
+          "role"
+        ]
+      },
+      "KeyView" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "role" : {
+            "type" : "string",
+            "enum" : [
+              "READER",
+              "SHOP",
+              "GATEWAY",
+              "DISPATCHER",
+              "ADMIN"
+            ]
+          },
+          "createdAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          }
+        },
+        "required" : [
+          "createdAt",
+          "id",
+          "name",
+          "role"
+        ]
+      },
+      "Keys" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/KeyView"
+            }
+          }
+        },
+        "required" : [
+          "items"
+        ]
+      },
+      "CouriersView" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/CourierView"
+            }
+          }
+        },
+        "required" : [
+          "items"
+        ]
+      },
+      "Problem" : {
+        "type" : "object",
+        "properties" : {
+          "status" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "detail" : {
+            "type" : "string",
+            "description" : "For people"
+          },
+          "code" : {
+            "type" : "string",
+            "description" : "Stable, for programs"
+          },
+          "violations" : {
+            "type" : "array",
+            "description" : "What is wrong with which field, if the request is invalid",
+            "items" : {
+              "type" : "object",
+              "properties" : {
+                "field" : {
+                  "type" : "string"
+                },
+                "message" : {
+                  "type" : "string"
+                }
+              },
+              "required" : [
+                "field",
+                "message"
+              ]
+            }
+          }
+        },
+        "required" : [
+          "code",
+          "detail",
+          "status",
+          "title"
+        ]
+      }
+    },
+    "securitySchemes" : {
+      "key" : {
+        "type" : "http",
+        "scheme" : "bearer"
+      }
+    }
+  }
+}
