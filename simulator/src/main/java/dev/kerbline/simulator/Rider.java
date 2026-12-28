@@ -108,7 +108,7 @@ final class Rider {
                 }
                 case RIDING -> {
                     if (arrives.isAfter(now)) {
-                        place = along(share(now));
+                        place = along(line, share(now));
                         return;
                     }
                     meters += lineMeters;
@@ -160,7 +160,8 @@ final class Rider {
         return all == 0 ? 1 : Math.clamp((double) Duration.between(left, now).toMillis() / all, 0, 1);
     }
 
-    private Point along(double share) {
+    /** The place after a share of the way. */
+    static Point along(List<Point> line, double share) {
         double length = 0;
         for (int i = 1; i < line.size(); i++) {
             length += line.get(i - 1).metersTo(line.get(i));
