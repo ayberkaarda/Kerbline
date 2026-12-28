@@ -8,5 +8,10 @@ public interface Strategy {
     /** For people and settings, for example {@code nearest}. */
     String name();
 
-    Plan plan(Snapshot snapshot, TravelTimes travel);
+    /**
+     * Finds couriers for as many open orders as possible.
+     *
+     * @param budget when it is used up, the best plan so far is returned. It is always one that can be ridden
+     */
+    Plan plan(Snapshot snapshot, TravelTimes travel, Budget budget);
 }

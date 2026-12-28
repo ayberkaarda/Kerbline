@@ -26,7 +26,7 @@ public final class NearestCourier implements Strategy {
     }
 
     @Override
-    public Plan plan(Snapshot snapshot, TravelTimes travel) {
+    public Plan plan(Snapshot snapshot, TravelTimes travel, Budget budget) {
         Map<String, Plan.NewRoute> routes = new LinkedHashMap<>();
         List<OpenOrder> urgentFirst = snapshot.orders().stream()
                 .sorted(Comparator.comparing((OpenOrder open) -> open.order().dueUntil())
@@ -36,6 +36,9 @@ public final class NearestCourier implements Strategy {
         GridIndex<String> index = snapshot.index();
         snapshot.couriers().forEach(courier -> couriers.put(courier.id(), courier));
         for (OpenOrder open : urgentFirst) {
+            if (budget.isOver()) {
+                break;
+            }
             Plan.NewRoute best = null;
             Duration leastLate = null;
             for (GridIndex.Neighbour<String> near : index.nearest(open.order().pickup())) {
