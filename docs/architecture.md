@@ -42,11 +42,15 @@ flowchart LR
 ```mermaid
 stateDiagram-v2
     [*] --> PLACED
-    PLACED --> ASSIGNED: a round finds a courier
-    ASSIGNED --> PLACED: the shift of the courier ends
+    PLACED --> OFFERED: a round finds a courier
+    OFFERED --> ASSIGNED: the courier accepts
+    OFFERED --> PLACED: no, no answer, or no signal
+    PLACED --> ASSIGNED: a dispatcher decides
+    ASSIGNED --> PLACED: given back, fallen behind, no signal, end of the shift, or a dispatcher
     ASSIGNED --> PICKED_UP
     PICKED_UP --> DELIVERED
     PLACED --> CANCELLED
+    OFFERED --> CANCELLED
     ASSIGNED --> CANCELLED
     DELIVERED --> [*]
     CANCELLED --> [*]
@@ -58,7 +62,8 @@ An order that is on board cannot be cancelled and goes to nobody else.
 
 1. Read the orders without a courier, the couriers on duty with their routes, and their places.
 2. Let the strategy plan, for half a second at most. There are three of them, and [strategies.md](strategies.md) compares them.
-3. Store the new route of each courier, if the courier has not changed since step 1.
+3. Offer the new orders to each courier, if the courier has not changed since step 1. The orders are reserved until the answer ([ADR-0009](adr/0009-couriers-are-asked.md)).
+4. Store with each order which couriers were compared, what each would have cost and what stood in the way. `GET /v1/orders/{id}/history` shows it.
 
 A round begins a second after the last one ended.
 
@@ -71,6 +76,16 @@ These rules are the same for all strategies ([ADR-0008](adr/0008-three-strategie
 - A new order comes in time, unless it has waited for too long ([ADR-0005](adr/0005-late-is-better-than-never.md)).
 - The route ends within the shift.
 - The stops that a courier has already keep their order.
+
+## When an order changes hands
+
+Another job looks for offers without an answer each second, and every ten seconds for couriers who are lost or have fallen behind. Their orders go back to the ones without a courier, unless they are on board or a dispatcher has pinned them ([ADR-0010](adr/0010-when-an-order-changes-hands.md)).
+
+A dispatcher sees what every courier on duty would mean for an order (`GET /v1/orders/{id}/candidates`), and can give it to any of them who has room for it. The reason is stored with the order ([ADR-0011](adr/0011-people-can-overrule-the-plan.md)).
+
+## Who sees what, live
+
+`GET /v1/live` is a stream of everything that changes, for dispatchers. `GET /v1/tracking/{token}/live` is the stream for one recipient, who needs only the link. Both are server-sent events ([ADR-0012](adr/0012-changes-as-they-happen.md), [ADR-0013](adr/0013-what-a-recipient-may-see.md)).
 
 ## How long a ride takes
 
@@ -87,6 +102,8 @@ Places that are not on the map get the straight line, made longer by a third.
 | Kafka is away | Positions get `503` and are sent again by the phones. Planning goes on for a minute with the places that are known |
 | Redis is away | Readings wait in Kafka. After a minute nobody is planned with until it is back |
 | PostgreSQL is away | The API answers `503`, and rounds fail until it is back |
+| Phones are silent | After three minutes a courier loses what is not on board. If more than half of them are silent, nobody loses anything |
+| A stream breaks | The browser connects again, gets `ready` and loads the board |
 | A report is sent twice | The second one changes nothing |
 
 ## Phases
