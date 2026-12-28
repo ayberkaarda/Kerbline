@@ -44,7 +44,10 @@ describe('explained', () => {
       obstacleOrderId: 4121,
       obstacleMinutes: 3.2,
     });
-    expect(explained(other, all, order())).toBe('Breaks a promise. #4121 would arrive 3 min late.');
+    expect(obstacle(other, order())).toBe('#4121 late by 3 min more');
+    expect(explained(other, all, order())).toBe(
+      'Breaks a promise. #4121 would be late by 3 min more than without this order.',
+    );
   });
   it('remembers what somebody did with the order', () => {
     const refused = candidate('K-02', { obstacle: 'REFUSED' });
@@ -81,6 +84,14 @@ describe('in a few words', () => {
   });
 });
 
-it('lets a dispatcher insist, but not on something impossible', () => {
-  expect(all.filter(canBeChosen).map(({ courierId }) => courierId)).toEqual(['K-07', 'K-06', 'K-04']);
+describe('a dispatcher', () => {
+  it('can insist, but not on something impossible', () => {
+    const open = all.filter((each) => canBeChosen(each, order()));
+    expect(open.map(({ courierId }) => courierId)).toEqual(['K-07', 'K-06', 'K-04', 'K-11']);
+  });
+  it('can choose somebody without a signal, unless there is no room', () => {
+    expect(canBeChosen(lost, order(), courier({ capacity: 6 }))).toBe(true);
+    expect(canBeChosen(lost, order(), courier({ capacity: 4 }))).toBe(false);
+    expect(obstacle(lost, order(), courier({ capacity: 4 }))).toBe('Signal lost, holds 4, needs 5');
+  });
 });

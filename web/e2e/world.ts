@@ -1,9 +1,8 @@
 import type { components } from '../src/api/schema';
+import { CONSOLE } from './target';
 
 type Schemas = components['schemas'];
 type Order = Schemas['OrderView'];
-
-const URL = process.env['CONSOLE_URL'] ?? 'http://localhost:3000';
 
 const inMinutes = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
 
@@ -12,13 +11,14 @@ export class World {
   private key = '';
   private readonly places = new Map<string, [number, number]>();
   private timer: NodeJS.Timeout | undefined;
+  private readonly keys: string[] = [];
 
-  async call<T>(method: 'GET' | 'POST', path: string, body?: object): Promise<T> {
+  async call<T>(method: 'GET' | 'POST' | 'DELETE', path: string, body?: object): Promise<T> {
     if (this.key === '') {
-      const config = (await (await fetch(`${URL}/config.json`)).json()) as { sampleKey: string };
+      const config = (await (await fetch(`${CONSOLE}/config.json`)).json()) as { sampleKey: string };
       this.key = config.sampleKey;
     }
-    const answer = await fetch(`${URL}${path}`, {
+    const answer = await fetch(`${CONSOLE}${path}`, {
       method,
       headers: { Authorization: `Bearer ${this.key}`, 'Content-Type': 'application/json' },
       ...(body ? { body: JSON.stringify(body) } : {}),
@@ -28,7 +28,7 @@ export class World {
     return (text === '' ? null : JSON.parse(text)) as T;
   }
 
-  /** Ends everything that is going on, so that each file of tests begins with an empty board. */
+  /** Ends everything that is going on, whoever it belongs to. See target.ts for where that is allowed. */
   async clear() {
     const { orders, couriers } = await this.call<Schemas['BoardView']>('GET', '/v1/board');
     for (const { id, state, courierId } of orders) {
@@ -110,9 +110,16 @@ export class World {
   assign = (id: number, courierId: string, reason: string) =>
     this.call<Order>('POST', `/v1/orders/${id}/assign`, { courierId, reason });
 
+  /** A key that works until the end of the file. */
   async newKey(role: string): Promise<string> {
-    return (await this.call<Schemas['CreatedKey']>('POST', '/v1/keys', { name: `Test ${role}`, role }))
-      .secret;
+    const made = await this.call<Schemas['CreatedKey']>('POST', '/v1/keys', { name: `Test ${role}`, role });
+    this.keys.push(made.id);
+    return made.secret;
+  }
+
+  /** The report of a failed test has the requests in it, and with them these keys. */
+  async revokeKeys() {
+    for (const id of this.keys.splice(0)) await this.call('DELETE', `/v1/keys/${id}`);
   }
 
   stop() {

@@ -69,17 +69,27 @@ function Connection(): ReactNode {
   const lost = status.name === 'lost' || status.name === 'refused';
   return (
     <div className="header-state">
-      <p role="status" className={lost ? 'header-lost' : ''}>
+      <p role="status" className={lost || status.name === 'loading' ? 'header-lost' : ''}>
         {status.name === 'lost' && (
           <>
             <b>Connection lost.</b>
-            <span>
-              {status.since === null ? ` ${status.reason}` : ` What you see is from ${clock(status.since)}.`}
-            </span>
+            {status.since === null ? (
+              <span className="header-more"> {status.reason}</span>
+            ) : (
+              <span>
+                <span className="header-more"> What you see is</span> from {clock(status.since)}.
+              </span>
+            )}
           </>
         )}
         {status.name === 'refused' && <b>{status.reason}</b>}
-        {!lost && sample && 'Sample data'}
+        {status.name === 'loading' && (
+          <>
+            <b>Loading again.</b>
+            <span className="header-more"> What you see may be out of date.</span>
+          </>
+        )}
+        {(status.name === 'live' || status.name === 'starting') && sample && 'Sample data'}
       </p>
       {lost && (
         <button type="button" className="text-button" onClick={live.retry}>

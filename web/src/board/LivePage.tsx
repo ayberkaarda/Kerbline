@@ -47,6 +47,8 @@ export function LivePage() {
         <p className="live-loading muted" role="status">
           {status.name === 'starting' ? 'Loading the board' : 'The board could not be loaded yet.'}
         </p>
+        {/* This can last, and somebody may want to go on with another key. */}
+        {status.name !== 'starting' && <Footer />}
       </main>
     );
   }

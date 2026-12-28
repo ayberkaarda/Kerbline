@@ -6,6 +6,8 @@ export type Status =
   /** Before the first board. */
   | { name: 'starting' }
   | { name: 'live' }
+  /** The server has missed something, so everything is loaded again. Until then the board may be out of date. */
+  | { name: 'loading'; since: number }
   /** The board is as it was at `since`, by the clock of the server. */
   | { name: 'lost'; reason: string; retryAt: number; since: number | null }
   /** Asking again would get the same answer. */
@@ -16,6 +18,8 @@ export interface LiveState {
   board: Board | null;
   /** Milliseconds that the clock of the server is ahead of this one. */
   ahead: number;
+  /** How often the whole board has been loaded. Something may have happened before that and left no trace in it. */
+  loads: number;
 }
 
 export interface Live {
@@ -23,8 +27,11 @@ export interface Live {
   state: () => LiveState;
   start: () => void;
   stop: () => void;
-  /** Takes over what an answer to a request says, which can be faster than the stream. */
-  put: (order: Order) => void;
+  /**
+   * Sends a request about an order and takes over the answer, which can be faster than the stream. If the stream has
+   * said something about the order meanwhile, the answer may be older than that, so it is only given back.
+   */
+  ask: (id: number, request: () => Promise<Order>) => Promise<Order>;
   /** Does not wait for the next try. */
   retry: () => void;
 }
@@ -38,7 +45,7 @@ const LONGEST_WAIT = 15_000;
  * top. That may be a moment older than the board, but then the server sends the newer state right after it.
  */
 export function createLive(listen: Listen, load: () => Promise<BoardView>): Live {
-  let state: LiveState = { status: { name: 'starting' }, board: null, ahead: 0 };
+  let state: LiveState = { status: { name: 'starting' }, board: null, ahead: 0, loads: 0 };
   let running: AbortController | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let failures = 0;
@@ -58,6 +65,9 @@ export function createLive(listen: Listen, load: () => Promise<BoardView>): Live
     if (name === 'ready') {
       const waiting: Changes[] = [];
       early = waiting;
+      if (state.status.name === 'live') {
+        set({ status: { name: 'loading', since: Date.now() + state.ahead } });
+      }
       const view = await load();
       // Another `ready` came meanwhile, or the connection is gone.
       if (mine !== running || early !== waiting) return;
@@ -68,6 +78,7 @@ export function createLive(listen: Listen, load: () => Promise<BoardView>): Live
         status: { name: 'live' },
         board: waiting.reduce(changed, { ...fromView(view), over: state.board?.over ?? new Map() }),
         ahead: Date.parse(view.at) - Date.now(),
+        loads: state.loads + 1,
       });
     } else if (name === 'changes') {
       const changes = JSON.parse(data) as Changes;
@@ -155,8 +166,14 @@ export function createLive(listen: Listen, load: () => Promise<BoardView>): Live
       if (!running) begin();
     },
     stop: halt,
-    put(order) {
-      if (state.board) set({ board: changed(state.board, { orders: [order], couriers: [] }) });
+    async ask(id, request) {
+      const before = state.board?.orders.get(id);
+      const order = await request();
+      const { board } = state;
+      if (board && board.orders.get(id) === before && !board.over.has(id)) {
+        set({ board: changed(board, { orders: [order], couriers: [] }) });
+      }
+      return order;
     },
     retry() {
       begin();
