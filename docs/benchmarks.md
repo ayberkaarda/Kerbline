@@ -20,8 +20,8 @@ An instance that only seemed dead and wakes up later cannot do harm: each change
 
 | Stopped    | What still works                                                | What does not                                             | Works again after the start |
 | ---------- | --------------------------------------------------------------- | --------------------------------------------------------- | --------------------------: |
-| Redis      | Orders get couriers. Positions are taken (202) and wait in Kafka | New positions are not seen                                |                         1 s |
-| Kafka      | Orders get couriers                                             | Phones get 503 for positions and send them again          |                         3 s |
+| Redis      | Orders get couriers. Positions are taken (202) and wait in Kafka | New positions are not seen                                |                         2 s |
+| Kafka      | Orders get couriers                                             | Phones get 503 for positions and send them again          |                         5 s |
 | PostgreSQL | Nothing that matters                                            | The API answers 503                                       |                        10 s |
 
 Nobody had to restart the server. The times are from one run.
