@@ -48,6 +48,10 @@ class OfferController {
         this.dispatch = dispatch;
         this.offers = offers;
         this.metrics = metrics;
+        // A rate needs to see the counter before it grows.
+        for (OfferStore.Answer answer : List.of(OfferStore.Answer.ACCEPTED, OfferStore.Answer.REJECTED)) {
+            metrics.counter("kerbline.offers", "answer", answer.name());
+        }
     }
 
     @GetMapping

@@ -1,0 +1,41 @@
+:root {
+  --damson: #8a1e74;
+  --damson-dark: #6f165d;
+  --damson-wash: #f6eaf3;
+  --damson-light: #f2a3df;
+  --asphalt: #25212a;
+  --gravel: #645e6b;
+  --kerbstone: #dad6de;
+  --chalk: #faf9fb;
+  --white: #ffffff;
+
+  /* Quiet surfaces. */
+  --panel: #f5f3f7;
+  --track: #e6e2ea;
+  --ground: #eceaee;
+  --way: #b7afbf;
+
+  /* Only for orders without a courier. */
+  --yellow: #f2c04e;
+  /* Only for what is late or cannot be undone. */
+  --brick: #a33b1b;
+  --brick-dark: #872f14;
+  --brick-wash: #fbede8;
+
+  --font: 'Barlow', 'Barlow Fallback', 'Segoe UI', Arial, sans-serif;
+  --narrow: 'Barlow Condensed', 'Barlow Condensed Fallback', 'Arial Narrow', sans-serif;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  /* Distance to the edge of the window. */
+  --edge: 32px;
+}
+@media (max-width: 45rem) {
+  :root {
+    --edge: 16px;
+  }
+}
+@media (prefers-contrast: more) {
+  :root {
+    --gravel: #25212a;
+    --kerbstone: #645e6b;
+  }
+}

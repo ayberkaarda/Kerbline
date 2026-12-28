@@ -490,6 +490,15 @@
             }
           }
         ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CancelRequest"
+              }
+            }
+          }
+        },
         "responses" : {
           "200" : {
             "description" : "OK",
@@ -1771,6 +1780,16 @@
           "courierId"
         ]
       },
+      "CancelRequest" : {
+        "type" : "object",
+        "properties" : {
+          "reason" : {
+            "type" : "string",
+            "maxLength" : 500,
+            "minLength" : 0
+          }
+        }
+      },
       "AssignRequest" : {
         "type" : "object",
         "properties" : {
@@ -2492,11 +2511,15 @@
               "ASSIGN",
               "UNASSIGN",
               "PIN",
-              "UNPIN"
+              "UNPIN",
+              "CANCEL"
             ]
           },
           "courierId" : {
-            "type" : "string"
+            "type" : [
+              "string",
+              "null"
+            ]
           },
           "reason" : {
             "type" : "string"

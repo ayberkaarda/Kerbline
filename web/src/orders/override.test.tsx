@@ -1,0 +1,107 @@
+import { screen, waitFor, within } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
+import { describe, expect, it } from 'vitest';
+import { order } from '../test/samples';
+import { openConsole } from '../test/console';
+import { board, candidates, offered, problem, service } from '../test/service';
+import { acts, options, warning } from './override';
+
+describe('what is possible', () => {
+  it('depends on the state of the order', () => {
+    expect(acts(order())).toEqual(['move']);
+    expect(acts(order({ state: 'ASSIGNED' }))).toEqual(['move', 'pin', 'drop']);
+    expect(acts(order({ state: 'ASSIGNED', pinned: true }))).toEqual(['move', 'unpin', 'drop']);
+  });
+  it('leaves out the one who has the order already', () => {
+    expect(options(candidates, 'K-07').open.map(({ courierId }) => courierId)).toEqual(['K-06', 'K-04']);
+  });
+  it('warns about a broken promise', () => {
+    const [, , late] = candidates;
+    expect(late && warning(late, order())).toMatchObject({
+      title: 'This breaks a promise.',
+      short: '2 min late',
+    });
+  });
+});
+
+/** Longer than the time in which a second tap does not count. */
+const settled = () => new Promise((done) => setTimeout(done, 650));
+
+describe('the dialog', () => {
+  const start = async () => {
+    const user = await openConsole('/orders/4128');
+    await user.click(await screen.findByRole('button', { name: 'Override' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await dialog.findByRole('radio', { name: /K-06/ });
+    return { user, dialog };
+  };
+
+  it('needs a reason, shows what will happen, and sends the version that was seen', async () => {
+    const sent: unknown[] = [];
+    service.use(
+      http.post('*/v1/orders/4128/assign', async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json({ ...offered, state: 'ASSIGNED', courierId: 'K-06' });
+      }),
+    );
+    const { user, dialog } = await start();
+    expect(dialog.getByRole('button', { name: 'Review' })).toBeDisabled();
+    await user.type(dialog.getByLabelText(/^Reason/), '  Waits at the door ');
+    await user.click(dialog.getByRole('button', { name: 'Review' }));
+    expect(dialog.getByText(/offer is withdrawn/)).toHaveTextContent(
+      'K-07’s offer is withdrawn and K-06 gets it now, without an offer.',
+    );
+    const give = dialog.getByRole('button', { name: 'Give #4128 to K-06' });
+    await user.click(give);
+    expect(sent).toEqual([]);
+    await settled();
+    await user.click(give);
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    expect(sent).toEqual([{ reason: 'Waits at the door', courierId: 'K-06', version: 12 }]);
+  });
+
+  it('keeps the reason when the plan has changed meanwhile', async () => {
+    service.use(
+      http.post('*/v1/orders/4128/assign', () =>
+        problem(409, 'changed', 'The plan of courier K-06 has changed.'),
+      ),
+    );
+    const { user, dialog } = await start();
+    await user.type(dialog.getByLabelText(/^Reason/), 'Waits at the door');
+    await user.click(dialog.getByRole('button', { name: 'Review' }));
+    await settled();
+    await user.click(dialog.getByRole('button', { name: 'Give #4128 to K-06' }));
+    expect(await dialog.findByRole('heading', { name: 'Override not saved' })).toBeVisible();
+    expect(dialog.getByRole('alert')).toHaveTextContent('K-06’s plan changed while you were deciding.');
+    await user.click(dialog.getByRole('button', { name: 'See new costs' }));
+    expect(dialog.getByLabelText(/^Reason/)).toHaveValue('Waits at the door');
+  });
+
+  it('does not claim to know what happened without an answer', async () => {
+    service.use(http.post('*/v1/orders/4128/unassign', () => HttpResponse.error()));
+    const { user, dialog } = await start();
+    await user.click(dialog.getByRole('radio', { name: 'Unassign' }));
+    await user.type(dialog.getByLabelText(/^Reason/), 'The shop is closed');
+    await user.click(dialog.getByRole('button', { name: 'Review' }));
+    await settled();
+    await user.click(dialog.getByRole('button', { name: 'Unassign #4128' }));
+    expect(await dialog.findByText('Nobody knows whether the override was saved.')).toBeVisible();
+  });
+});
+
+it('shows a reader why, but no way to change it', async () => {
+  await openConsole('/orders/4128', 'READER');
+  expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent('Why #4128 is offered to K-07');
+  expect(await screen.findByRole('button', { name: 'K-07 Offered' })).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Override' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Cancel order' })).toBeNull();
+});
+
+it('says that there is no such order', async () => {
+  service.use(http.get('*/v1/orders/99', () => problem(404, 'not_found', 'There is no such order.')));
+  expect(board.orders.some(({ id }) => id === 99)).toBe(false);
+  await openConsole('/orders/99');
+  expect(await screen.findByRole('heading', { name: 'There is no such order' })).toBeVisible();
+});

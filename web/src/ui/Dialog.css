@@ -1,0 +1,85 @@
+.dialog {
+  width: calc(100% - 40px);
+  max-width: 580px;
+  max-height: calc(100dvh - 40px);
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 0;
+  border-radius: 12px;
+  background: var(--white);
+  color: var(--asphalt);
+  box-shadow: 0 18px 50px rgb(37 33 42 / 28%);
+  transition: transform 200ms var(--ease-out);
+}
+.dialog::backdrop {
+  background: rgb(37 33 42 / 45%);
+  transition: opacity 180ms ease;
+}
+@starting-style {
+  .dialog[open] {
+    transform: scale(0.97);
+  }
+  .dialog[open]::backdrop {
+    opacity: 0;
+  }
+}
+/* A finger on the dialog must not move the page behind it. With a mouse, taking the scroll bar away would leave a
+   bright strip in its place or move the page. */
+@media (pointer: coarse) {
+  html:has(.dialog[open]) {
+    overflow: hidden;
+  }
+}
+
+.dialog-panel {
+  padding: 28px 30px;
+}
+.dialog h2 {
+  font-size: 1.625rem;
+  line-height: 2rem;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+.dialog h2:focus {
+  outline: none;
+}
+.dialog-text {
+  margin-top: 14px;
+}
+.dialog-warning {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 6px;
+  background: var(--brick-wash);
+}
+.dialog-warning b {
+  color: var(--brick);
+}
+.dialog-buttons {
+  display: flex;
+  flex-wrap: wrap-reverse;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 12px 14px;
+  margin-top: 24px;
+}
+
+@media (max-width: 45rem) {
+  .dialog {
+    width: 100%;
+    max-width: none;
+    max-height: calc(100dvh - 24px);
+    margin-bottom: 0;
+    border-radius: 14px 14px 0 0;
+  }
+  @starting-style {
+    .dialog[open] {
+      transform: translateY(24px);
+    }
+  }
+  .dialog-panel {
+    padding: 22px 18px calc(22px + env(safe-area-inset-bottom, 0px));
+  }
+}

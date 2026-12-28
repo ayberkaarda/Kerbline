@@ -1,0 +1,169 @@
+import type { Candidate, Order } from '../api/client';
+import { clock, spare } from '../ui/time';
+import { canBeChosen, isValid, points } from './candidates';
+
+export type Act = 'move' | 'pin' | 'unpin' | 'drop';
+
+/** What a dispatcher has decided, before it is sent. */
+export type Decision = { act: 'move'; to: Candidate } | { act: Exclude<Act, 'move'>; to: null };
+
+/** What can be done with an order at the moment. */
+export function acts({ state, pinned }: Order): Act[] {
+  if (state === 'PLACED') return ['move'];
+  return ['move', pinned ? 'unpin' : 'pin', 'drop'];
+}
+
+/** Those who can be chosen, the best first, and those who cannot. The one who has the order is in neither. */
+export function options(candidates: Candidate[], holder: string | null) {
+  const others = candidates.filter(({ courierId }) => courierId !== holder);
+  return { open: others.filter(canBeChosen), closed: others.filter((each) => !canBeChosen(each)) };
+}
+
+/** What has to be said before somebody insists, or null if no rule is broken. */
+export function warning(to: Candidate, order: Order): { title: string; text: string; short: string } | null {
+  const minutes = Math.max(Math.round(to.obstacleMinutes), 1);
+  switch (to.obstacle) {
+    case 'TOO_LATE': {
+      const late = to.deliveryAt ? spare(to.deliveryAt, order.dueUntil).text : `${minutes} min late`;
+      const ends = clock(order.dueUntil);
+      const when = !to.deliveryAt
+        ? `Nobody knows when ${to.courierId} arrives, and the promise ends at ${ends}.`
+        : clock(to.deliveryAt) === ends
+          ? `${to.courierId} arrives just after the promise ends at ${ends}.`
+          : `${to.courierId} arrives at ${clock(to.deliveryAt)}, the promise ends at ${ends}.`;
+      return {
+        title: 'This breaks a promise.',
+        text: `${when} The recipient sees the new time.`,
+        short: late,
+      };
+    }
+    case 'BREAKS_PROMISE':
+      return {
+        title: 'This breaks a promise.',
+        text: `${to.obstacleOrderId === null ? 'Another order' : `#${to.obstacleOrderId}`}, which ${to.courierId} has already, arrives ${minutes} min late. Its recipient sees the new time.`,
+        short: `${to.obstacleOrderId === null ? 'another order' : `#${to.obstacleOrderId}`} ${minutes} min late`,
+      };
+    case 'SHIFT_ENDS':
+      return {
+        title: 'This is longer than the shift.',
+        text: `${to.courierId} is done ${minutes} min after the shift ends.`,
+        short: `${minutes} min over the shift`,
+      };
+    case 'REFUSED':
+      return {
+        title: `${to.courierId} had this order before.`,
+        text: 'It rejected it, gave it back or lost it a short time ago.',
+        short: 'again',
+      };
+    default:
+      return null;
+  }
+}
+
+/** How the arrival is told in the list of couriers. */
+export function arrival(to: Candidate, order: Order): { text: string; late: boolean } {
+  const at = to.deliveryAt ? `Arrives ${clock(to.deliveryAt)}` : 'Arrival unknown';
+  if (to.deliveryAt && Date.parse(to.deliveryAt) > Date.parse(order.dueUntil)) {
+    return { text: `${at}, ${spare(to.deliveryAt, order.dueUntil).text}`, late: true };
+  }
+  const why = warning(to, order);
+  return why
+    ? {
+        text: `${at}, ${why.short === 'again' ? 'gave it up before' : why.short}`,
+        late: to.obstacle !== 'REFUSED',
+      }
+    : { text: at, late: false };
+}
+
+export const costOf = (candidate: Candidate | undefined) =>
+  !candidate ? 'unknown' : isValid(candidate) ? points(candidate.cost?.total ?? 0) : 'not valid';
+
+/** What happens, in the words of the design. */
+export function consequence(decision: Decision, order: Order): string {
+  const who = order.courierId ?? '';
+  const asked = order.state === 'OFFERED';
+  switch (decision.act) {
+    case 'move': {
+      const to = decision.to.courierId;
+      if (order.state === 'PLACED') return `${to} gets it now, without an offer.`;
+      return `${asked ? `${who}’s offer is withdrawn` : `${who} loses the order`} and ${to} gets it now, without an offer.`;
+    }
+    case 'pin':
+      return `${asked ? `${who} has the order from now on, without an answer to the offer.` : `${who} keeps the order until it is delivered or given back.`} Planning will not move it.`;
+    case 'unpin':
+      return `${who} keeps the order for now. Planning may give it to somebody else if ${who} falls behind or loses the signal.`;
+    case 'drop':
+      return `${asked ? `${who}’s offer is withdrawn.` : `${who} loses the order.`} The order has no courier until the next round, and the plan does not ask ${who} again for ten minutes.`;
+  }
+}
+
+export function question(decision: Decision, { id, courierId }: Order): { title: string; button: string } {
+  switch (decision.act) {
+    case 'move':
+      return {
+        title: `Give #${id} to ${decision.to.courierId}?`,
+        button: `Give #${id} to ${decision.to.courierId}`,
+      };
+    case 'pin':
+      return { title: `Pin #${id} to ${courierId ?? ''}?`, button: `Pin #${id} to ${courierId ?? ''}` };
+    case 'unpin':
+      return { title: `Unpin #${id}?`, button: `Unpin #${id}` };
+    case 'drop':
+      return { title: `Unassign #${id}?`, button: `Unassign #${id}` };
+  }
+}
+
+/** Whether a refusal means that somebody else was faster, so that it makes sense to look again. */
+export interface Failure {
+  title: string;
+  /** What happened. */
+  what: string;
+  /** What is true now. */
+  then: string;
+  again: boolean;
+}
+
+/** What went wrong, for each answer of the server. */
+export function failure(code: string, detail: string, decision: Decision, order: Order): Failure {
+  const to = decision.act === 'move' ? decision.to.courierId : (order.courierId ?? 'The courier');
+  const title = 'Override not saved';
+  const nothing = `Nothing was moved${order.courierId ? `, and #${order.id} was ${order.state === 'OFFERED' ? 'offered to' : 'with'} ${order.courierId} before` : ''}.`;
+  switch (code) {
+    case 'changed':
+      return { title, what: `${to}’s plan changed while you were deciding.`, then: nothing, again: true };
+    case 'off_duty':
+      return { title, what: `${to} is not on duty any more.`, then: nothing, again: true };
+    case 'does_not_fit':
+      return { title, what: `${to} has no room for #${order.id}.`, then: nothing, again: true };
+    case 'wrong_state':
+      return {
+        title,
+        what: `Something happened to #${order.id} while you were deciding.`,
+        then: 'Nothing was moved. Look at the order before you decide again.',
+        again: true,
+      };
+    case 'busy':
+      return {
+        title,
+        what: 'The server is busy.',
+        then: 'Nothing was moved. Try again in a moment.',
+        again: true,
+      };
+    case 'forbidden':
+      return {
+        title,
+        what: 'Your key does not allow this any more.',
+        then: 'Nothing was moved.',
+        again: false,
+      };
+    case 'lost':
+      return {
+        title: 'No answer from the server',
+        what: 'Nobody knows whether the override was saved.',
+        then: `Look at #${order.id} before you try again.`,
+        again: true,
+      };
+    default:
+      return { title, what: detail, then: 'Nothing was moved.', again: true };
+  }
+}

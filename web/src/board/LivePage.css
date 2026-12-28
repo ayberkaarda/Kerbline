@@ -1,0 +1,270 @@
+.live:focus {
+  outline: none;
+}
+.live-loading {
+  padding: 28px var(--edge);
+}
+.live-lists {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr));
+  gap: 32px 56px;
+  padding: 28px var(--edge) 40px;
+}
+
+.rows {
+  margin-top: 6px;
+}
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: start;
+  width: calc(100% + 20px);
+  margin: 0 -10px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  text-decoration: none;
+  line-height: 1.375rem;
+}
+.row-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: inherit;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+a.row-name {
+  z-index: 1;
+}
+a.row-name:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+}
+.row-what {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  line-height: 1.375rem;
+  overflow-wrap: anywhere;
+}
+/* The whole row belongs to the button inside. */
+button.row-what::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 6px;
+}
+button.row-what:focus-visible {
+  outline: none;
+}
+button.row-what:focus-visible::after {
+  outline: 2.5px solid var(--asphalt);
+  outline-offset: -2px;
+}
+.row-more {
+  display: block;
+  color: var(--gravel);
+  font-size: 0.9375rem;
+  line-height: 1.3125rem;
+}
+.row-end {
+  font-weight: 600;
+  text-align: right;
+  white-space: nowrap;
+}
+.row.chosen,
+.couriers li.chosen .row {
+  background: var(--damson-wash);
+}
+.sign-mark {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid var(--asphalt);
+  border-radius: 3px;
+  background: var(--yellow);
+}
+.risk-mark.in-list {
+  flex: none;
+  width: 13px;
+  height: 13px;
+}
+.risk-mark.in-list.late {
+  border: 0;
+}
+.couriers .row {
+  grid-template-columns: minmax(46px, auto) minmax(0, 1fr) auto;
+}
+.couriers .row-end {
+  color: var(--gravel);
+  font-weight: 500;
+}
+.couriers li.chosen .row {
+  border-radius: 6px 6px 0 0;
+}
+.row-open {
+  margin: 0 -10px;
+  padding: 4px 10px 14px;
+  border-radius: 0 0 6px 6px;
+  background: var(--damson-wash);
+}
+
+.chosen-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+.chosen-head .text-button {
+  flex: none;
+  font-size: 0.9375rem;
+}
+.chosen-where {
+  margin: 3px 0 14px;
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
+}
+.chosen-lost {
+  margin-bottom: 12px;
+}
+.chosen-why {
+  display: inline-block;
+  margin-top: 22px;
+}
+
+.empty {
+  max-width: 380px;
+  margin: 40px auto 24px;
+  text-align: center;
+}
+.empty svg {
+  margin: 0 auto 18px;
+}
+.quiet {
+  max-width: 380px;
+  margin-top: 8px;
+}
+.empty-title {
+  font-size: 1.5rem;
+  line-height: 1.875rem;
+  font-weight: 700;
+  letter-spacing: -0.008em;
+}
+.empty-title + p {
+  margin-top: 8px;
+}
+
+.segments {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 8px;
+  background: var(--track);
+}
+.segments button {
+  flex: 1 1 0;
+  min-height: 44px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--gravel);
+  line-height: 1.25rem;
+  font-weight: 600;
+}
+.segments button:is([aria-pressed='true'], [aria-checked='true']) {
+  background: var(--white);
+  color: var(--asphalt);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .row:hover:not(.chosen) {
+    background: var(--panel);
+  }
+  .couriers li.chosen .row:hover {
+    background: var(--damson-wash);
+  }
+  .segments button:hover {
+    color: var(--asphalt);
+  }
+}
+
+@media (max-width: 45rem) {
+  /* The map stays, and only the list below it scrolls. */
+  .live {
+    display: flex;
+    flex-direction: column;
+    height: calc(100dvh - 52px);
+    min-height: 480px;
+  }
+  .live-map {
+    flex: none;
+  }
+  .live-tabs {
+    flex: none;
+    gap: 2px;
+    margin: 12px 12px 8px;
+    padding: 3px;
+    border-radius: 9px;
+  }
+  .live-tabs button {
+    flex: 1 1 auto;
+    padding: 4px 6px;
+    border-radius: 6px;
+    font-size: 0.9375rem;
+    line-height: 1.1875rem;
+  }
+  .live-scroll {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .live-scroll .rows {
+    margin: 0 0 20px;
+  }
+  .row {
+    grid-template-columns: 76px minmax(0, 1fr) auto;
+    width: 100%;
+    margin: 0;
+    padding: 8px var(--edge);
+    border-radius: 0;
+  }
+  .couriers .row {
+    gap: 10px;
+  }
+  .row-open {
+    margin: 0;
+    padding: 4px var(--edge) 14px;
+  }
+  .couriers li.chosen .row,
+  .row-open {
+    border-radius: 0;
+  }
+  .empty {
+    padding: 0 var(--edge);
+  }
+  .quiet {
+    margin: 8px var(--edge) 20px;
+  }
+}
+/* On the narrowest phones the text needs the whole width. */
+@media (max-width: 21.25rem) {
+  .row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .row-what {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+}

@@ -1,8 +1,10 @@
 package dev.kerbline.server.dispatch;
 
+import dev.kerbline.server.access.Caller;
 import dev.kerbline.server.orders.OrderStore;
 import dev.kerbline.server.orders.OrderView;
 import dev.kerbline.server.web.ApiException;
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -10,6 +12,7 @@ import jakarta.validation.constraints.Size;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -33,6 +36,13 @@ class WorkController {
             @NotBlank String courierId,
             @Nullable @Size(min = 1, max = 500) String note) {}
 
+    /**
+     * Why an order is not wanted any more.
+     *
+     * @param reason stays in the history of the order
+     */
+    record CancelRequest(@Nullable @Size(max = 500) String reason) {}
+
     private static final int ATTEMPTS = 5;
 
     private final DispatchService dispatch;
@@ -43,6 +53,13 @@ class WorkController {
         this.dispatch = dispatch;
         this.orders = orders;
         this.metrics = metrics;
+        // A rate needs to see the counter before it grows.
+        deliveries(true);
+        deliveries(false);
+    }
+
+    private Counter deliveries(boolean isKept) {
+        return metrics.counter("kerbline.deliveries", "promise", isKept ? "kept" : "broken");
     }
 
     @PostMapping("/picked-up")
@@ -56,8 +73,7 @@ class WorkController {
         boolean isFirst = dispatch.delivered(id, request.courierId());
         OrderView order = order(id);
         if (isFirst) {
-            boolean isLate = Objects.requireNonNull(order.deliveredAt()).isAfter(order.dueUntil());
-            metrics.counter("kerbline.deliveries", "promise", isLate ? "broken" : "kept")
+            deliveries(!Objects.requireNonNull(order.deliveredAt()).isAfter(order.dueUntil()))
                     .increment();
         }
         return order;
@@ -70,10 +86,18 @@ class WorkController {
         return order(id);
     }
 
+    /** The body is optional. */
     @PostMapping("/cancel")
-    OrderView cancel(@PathVariable long id) {
+    OrderView cancel(
+            @PathVariable long id,
+            @Valid @RequestBody(required = false) @Nullable CancelRequest request,
+            @AuthenticationPrincipal Caller caller) {
+        String said = request == null || request.reason() == null
+                ? ""
+                : request.reason().strip();
+        String reason = said.isEmpty() ? null : said;
         for (int i = 0; i < ATTEMPTS; i++) {
-            if (dispatch.cancel(id)) {
+            if (dispatch.cancel(id, reason, caller.name())) {
                 return order(id);
             }
         }

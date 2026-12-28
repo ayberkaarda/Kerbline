@@ -93,6 +93,10 @@ The streets of Ljubljana come with the program, as a file that `scripts/roads` m
 
 Places that are not on the map get the straight line, made longer by a third.
 
+## The console
+
+`web/` is a static page for dispatchers. It loads the board, follows `/v1/live` and explains one order at a time. It draws the city itself, from a file that `scripts/map` makes out of the streets of the server, and asks nobody else for anything ([ADR-0015](adr/0015-a-console-with-its-own-map.md)).
+
 ## When something fails
 
 | What | What happens |

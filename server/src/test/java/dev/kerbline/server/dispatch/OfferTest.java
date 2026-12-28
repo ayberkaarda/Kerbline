@@ -53,6 +53,51 @@ class OfferTest {
                 .update();
     }
 
+    @Test
+    void whoeverCancelsMaySayWhy() {
+        String courier = city.courier(6, 46.048);
+        long offered = city.place(2);
+        planner.run();
+        long waiting = city.place(2);
+        for (String reason : new String[] {" The kitchen is closed ", "Something else"}) {
+            for (long order : new long[] {offered, waiting}) {
+                api.admin()
+                        .post("/v1/orders/" + order + "/cancel", Map.of("reason", reason))
+                        .expect(200);
+            }
+        }
+
+        // The second one changed nothing, so it is not in the history.
+        for (long order : new long[] {offered, waiting}) {
+            JsonNode interventions = history(order).path("interventions");
+            assertThat(interventions.size()).isEqualTo(1);
+            assertThat(interventions.path(0).path("action").asString()).isEqualTo("CANCEL");
+            assertThat(interventions.path(0).path("reason").asString()).isEqualTo("The kitchen is closed");
+        }
+        assertThat(history(offered)
+                        .path("interventions")
+                        .path(0)
+                        .path("courierId")
+                        .asString())
+                .isEqualTo(courier);
+        assertThat(history(waiting)
+                        .path("interventions")
+                        .path(0)
+                        .path("courierId")
+                        .isNull())
+                .isTrue();
+
+        long silent = city.place(2);
+        api.admin()
+                .post("/v1/orders/" + silent + "/cancel", Map.of("reason", " "))
+                .expect(200);
+        assertThat(history(silent).path("interventions").size()).isZero();
+        assertThat(api.admin()
+                        .post("/v1/orders/" + silent + "/cancel", Map.of("reason", "x".repeat(501)))
+                        .status())
+                .isEqualTo(400);
+    }
+
     private JsonNode history(long order) {
         return api.admin().get("/v1/orders/" + order + "/history").expect(200).body();
     }

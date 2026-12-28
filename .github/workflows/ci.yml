@@ -33,6 +33,29 @@ jobs:
           name: test-reports
           path: "*/build/reports/tests"
 
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: Types match the API document
+        run: pnpm api && git diff --exit-code src/api/schema.ts
+      - run: pnpm lint
+      - run: pnpm test
+      - run: pnpm build
+
   dependencies:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -46,15 +69,35 @@ jobs:
 
   stack:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Start the stack
-        run: docker compose --profile two up -d --build --wait --wait-timeout 300 server server-2
+        run: docker compose --profile two up -d --build --wait --wait-timeout 300 server server-2 web
       - name: Smoke test
         run: scripts/smoke.sh
       - name: Kill an instance
         run: scripts/failure/instance.sh 1
+      # Before the sample city begins, because these tests need a quiet one.
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - name: Browser tests
+        working-directory: web
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps chromium
+          pnpm e2e
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: browser-report
+          path: web/playwright-report
       - name: Sample data
         run: |
           docker compose up -d city

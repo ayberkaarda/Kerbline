@@ -1,0 +1,430 @@
+import { useMutation } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
+import {
+  answer,
+  AnswerLost,
+  type Candidate,
+  type Courier,
+  type Order,
+  reason as why,
+  Refused,
+} from '../api/client';
+import { useCandidates } from '../api/queries';
+import { useConsole } from '../app/console';
+import { Dialog } from '../ui/Dialog';
+import { clock } from '../ui/time';
+import { whole } from '../ui/whole';
+import { obstacle } from './candidates';
+import {
+  type Act,
+  acts,
+  arrival,
+  consequence,
+  costOf,
+  type Decision,
+  failure,
+  options,
+  question,
+  warning,
+} from './override';
+import './OverrideDialog.css';
+
+interface Props {
+  order: Order;
+  courier: Courier | undefined;
+  news: string;
+  couriers: ReadonlyMap<string, Courier> | undefined;
+  /** Whether something was changed. */
+  onClose: (done: boolean) => void;
+}
+
+/** Changes who has an order. First what and why, then what it means, and only then it happens. */
+export function OverrideDialog({ order, courier, news, couriers, onClose }: Props) {
+  const { api, live } = useConsole();
+  const candidates = useCandidates(order.id, news, true);
+  const all = candidates.data?.items ?? [];
+  const { open, closed } = options(all, order.courierId);
+  const possible = acts(order);
+
+  const [act, setAct] = useState<Act>('move');
+  const [wanted, setWanted] = useState<string | null>(null);
+  const [text, setText] = useState('');
+  const [decision, setDecision] = useState<Decision | null>(null);
+  const title = useRef<HTMLHeadingElement>(null);
+
+  const doing = possible.includes(act) ? act : 'move';
+  const to = open.find(({ courierId }) => courierId === wanted) ?? open[0];
+  const holder = all.find(({ courierId }) => courierId === order.courierId);
+  const drop = courier?.stops.find(({ kind, orderId }) => kind === 'DROPOFF' && orderId === order.id);
+  const arrivesNow = drop?.beginsAt ?? holder?.deliveryAt ?? null;
+  const written = text.trim();
+
+  const save = useMutation({
+    mutationFn: (decided: Decision) => {
+      const params = { path: { id: order.id } };
+      const body = { reason: written };
+      switch (decided.act) {
+        case 'move':
+          return answer(
+            api.POST('/v1/orders/{id}/assign', {
+              params,
+              body: { ...body, courierId: decided.to.courierId, version: decided.to.version },
+            }),
+          );
+        case 'pin':
+          // An offer cannot be pinned. The courier gets the order instead, and that is pinned.
+          return order.state === 'OFFERED' && order.courierId !== null
+            ? answer(
+                api.POST('/v1/orders/{id}/assign', {
+                  params,
+                  body: { ...body, courierId: order.courierId, pin: true },
+                }),
+              )
+            : answer(api.POST('/v1/orders/{id}/pin', { params, body }));
+        case 'unpin':
+          return answer(api.POST('/v1/orders/{id}/unpin', { params, body }));
+        case 'drop':
+          return answer(api.POST('/v1/orders/{id}/unassign', { params, body }));
+      }
+    },
+    onSuccess: (changed) => {
+      live.put(changed);
+      onClose(true);
+    },
+  });
+
+  // Each step is something new to read, so it begins at its heading.
+  const step = save.isError ? 'failed' : decision ? 'confirm' : 'choose';
+  useEffect(() => {
+    title.current?.focus({ preventScroll: true });
+  }, [step]);
+
+  const review = () => {
+    if (written === '') return;
+    if (doing !== 'move') setDecision({ act: doing, to: null });
+    else if (to) setDecision({ act: 'move', to });
+  };
+  const close = () => {
+    onClose(false);
+  };
+
+  return (
+    <Dialog titleId="override" locked={save.isPending} onDismiss={close}>
+      {step === 'choose' && (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            review();
+          }}
+        >
+          <h2 id="override" ref={title} tabIndex={-1}>
+            Override #{order.id}
+          </h2>
+          <p className="override-now muted">{situation(order, arrivesNow, holder)}</p>
+          {possible.length > 1 && (
+            <fieldset className="segments">
+              <legend className="visually-hidden">What should happen</legend>
+              {possible.map((each) => (
+                <label key={each}>
+                  <input
+                    type="radio"
+                    name="act"
+                    className="visually-hidden"
+                    checked={doing === each}
+                    onChange={() => {
+                      setAct(each);
+                    }}
+                  />
+                  <span>
+                    {
+                      {
+                        move: 'Reassign',
+                        pin: `Pin to ${order.courierId ?? ''}`,
+                        unpin: 'Unpin',
+                        drop: 'Unassign',
+                      }[each]
+                    }
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+          )}
+          <div className="override-what">
+            <div hidden={doing !== 'move'}>
+              <Couriers
+                order={order}
+                open={open}
+                closed={closed}
+                couriers={couriers}
+                chosen={to?.courierId}
+                onChoose={setWanted}
+                state={
+                  candidates.data
+                    ? null
+                    : candidates.isError
+                      ? why(candidates.error)
+                      : 'Comparing the couriers.'
+                }
+              />
+            </div>
+            {doing !== 'move' && (
+              <p className="override-means">{whole(consequence({ act: doing, to: null }, order))}</p>
+            )}
+          </div>
+          <label className="override-label" htmlFor="reason">
+            Reason <span className="muted">(required, stays with the order)</span>
+          </label>
+          <textarea
+            id="reason"
+            rows={2}
+            maxLength={500}
+            required
+            value={text}
+            onChange={(event) => {
+              setText(event.target.value);
+            }}
+          />
+          <div className="dialog-buttons">
+            <p className="override-hint muted" id="override-hint">
+              {written === ''
+                ? 'Write a reason first.'
+                : doing === 'move' && !to
+                  ? 'Nobody can be chosen.'
+                  : ''}
+            </p>
+            <button type="button" className="button" onClick={close}>
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="button dark"
+              aria-describedby="override-hint"
+              disabled={written === '' || (doing === 'move' && !to)}
+            >
+              Review
+            </button>
+          </div>
+        </form>
+      )}
+
+      {step === 'confirm' && decision && (
+        <Confirm
+          decision={decision}
+          order={order}
+          holder={holder}
+          arrivesNow={arrivesNow}
+          text={written}
+          busy={save.isPending}
+          title={title}
+          onBack={() => {
+            setDecision(null);
+          }}
+          onSave={() => {
+            save.mutate(decision);
+          }}
+        />
+      )}
+
+      {step === 'failed' && decision && (
+        <Failed
+          error={save.error}
+          decision={decision}
+          order={order}
+          title={title}
+          onClose={close}
+          onAgain={() => {
+            void candidates.refetch();
+            setDecision(null);
+            save.reset();
+          }}
+        />
+      )}
+    </Dialog>
+  );
+}
+
+function situation(order: Order, arrives: string | null, holder: Candidate | undefined): string {
+  if (order.state === 'PLACED' || order.courierId === null) return 'Now without a courier.';
+  const how = order.pinned ? 'pinned to' : order.state === 'OFFERED' ? 'offered to' : 'with';
+  const cost = holder?.cost && holder.obstacle === null ? `, cost ${costOf(holder)}` : '';
+  return `Now ${how} ${order.courierId}${arrives ? `, arrives ${clock(arrives)}` : ''}${cost}.`;
+}
+
+interface CouriersProps {
+  order: Order;
+  open: Candidate[];
+  closed: Candidate[];
+  couriers: ReadonlyMap<string, Courier> | undefined;
+  chosen: string | undefined;
+  onChoose: (courierId: string) => void;
+  /** Said instead of the list while there is none. */
+  state: string | null;
+}
+
+function Couriers({ order, open, closed, couriers, chosen, onChoose, state }: CouriersProps) {
+  if (state !== null) return <p className="override-means muted">{state}</p>;
+  if (open.length + closed.length === 0) {
+    return <p className="override-means">Nobody else is on duty.</p>;
+  }
+  return (
+    <fieldset className="override-couriers">
+      <legend className="visually-hidden">New courier</legend>
+      {open.map((each) => {
+        const { text, late } = arrival(each, order);
+        return (
+          <label key={each.courierId} className={each.courierId === chosen ? 'option chosen' : 'option'}>
+            <input
+              type="radio"
+              name="to"
+              checked={each.courierId === chosen}
+              onChange={() => {
+                onChoose(each.courierId);
+              }}
+            />
+            <b>{each.courierId}</b>
+            <span className={late ? 'late' : ''}>{text}</span>
+            <span>{each.obstacle === null ? `Cost ${costOf(each)}` : ''}</span>
+          </label>
+        );
+      })}
+      {closed.map((each) => {
+        const said = obstacle(each, order, couriers?.get(each.courierId)) ?? 'unknown';
+        return (
+          <p key={each.courierId} className="option closed">
+            <span />
+            <b>{each.courierId}</b>
+            <span>Cannot be chosen, {said.charAt(0).toLowerCase() + said.slice(1)}</span>
+          </p>
+        );
+      })}
+    </fieldset>
+  );
+}
+
+const DOUBLE_TAP = 600;
+
+interface ConfirmProps {
+  decision: Decision;
+  order: Order;
+  holder: Candidate | undefined;
+  arrivesNow: string | null;
+  text: string;
+  busy: boolean;
+  title: React.RefObject<HTMLHeadingElement | null>;
+  onBack: () => void;
+  onSave: () => void;
+}
+
+function Confirm({ decision, order, holder, arrivesNow, text, busy, title, onBack, onSave }: ConfirmProps) {
+  // On a phone this button is where the one before was, so the second half of a double tap must not count.
+  const since = useRef(Infinity);
+  useEffect(() => {
+    since.current = performance.now();
+  }, []);
+  const asked = question(decision, order);
+  const warned = decision.act === 'move' ? warning(decision.to, order) : null;
+  const serious = decision.act === 'drop' || (warned !== null && warned.short !== 'again');
+  const from = order.courierId;
+  return (
+    <>
+      <h2 id="override" ref={title} tabIndex={-1}>
+        {whole(asked.title)}
+      </h2>
+      {warned && (
+        <p className={serious ? 'dialog-warning' : 'dialog-warning calm'}>
+          <b>{whole(warned.title)}</b> {whole(warned.text)}
+        </p>
+      )}
+      <p className="dialog-text">{whole(consequence(decision, order))}</p>
+      {decision.act === 'move' && (
+        <table className="override-compare">
+          <thead className="visually-hidden">
+            <tr>
+              <td />
+              {from !== null && <th scope="col">Now</th>}
+              <th scope="col">After the override</th>
+            </tr>
+          </thead>
+          <tbody>
+            {[
+              ['Courier', from, decision.to.courierId],
+              [
+                'Arrives',
+                arrivesNow ? clock(arrivesNow) : 'unknown',
+                decision.to.deliveryAt ? clock(decision.to.deliveryAt) : 'unknown',
+              ],
+              ['Cost', costOf(holder), costOf(decision.to)],
+            ].map(([name, before, after]) => (
+              <tr key={name}>
+                <th scope="row">{name}</th>
+                {from !== null && <td>{before}</td>}
+                <td>
+                  <b>{after}</b>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <p className="override-reason">
+        <span className="muted">Reason:</span> {text}
+      </p>
+      <div className="dialog-buttons">
+        <button type="button" className="button" disabled={busy} onClick={onBack}>
+          Back
+        </button>
+        <button
+          type="button"
+          className={`button ${serious ? 'danger' : 'primary'}`}
+          disabled={busy}
+          onClick={() => {
+            if (performance.now() - since.current >= DOUBLE_TAP) onSave();
+          }}
+        >
+          {busy
+            ? 'Saving'
+            : warned && serious && decision.act === 'move'
+              ? `Give to ${decision.to.courierId}, ${warned.short}`
+              : asked.button}
+        </button>
+      </div>
+    </>
+  );
+}
+
+interface FailedProps {
+  error: unknown;
+  decision: Decision;
+  order: Order;
+  title: React.RefObject<HTMLHeadingElement | null>;
+  onClose: () => void;
+  onAgain: () => void;
+}
+
+function Failed({ error, decision, order, title, onClose, onAgain }: FailedProps) {
+  const code = error instanceof Refused ? error.code : error instanceof AnswerLost ? 'lost' : 'unknown';
+  const failed = failure(code, why(error), decision, order);
+  return (
+    <div role="alert">
+      <h2 id="override" ref={title} tabIndex={-1}>
+        {failed.title}
+      </h2>
+      <p className="dialog-warning">
+        <b>{whole(failed.what)}</b> {whole(failed.then)}
+      </p>
+      {failed.again && (
+        <p className="dialog-text">Your reason is kept. Check the new costs before you choose again.</p>
+      )}
+      <div className="dialog-buttons">
+        <button type="button" className="button" onClick={onClose}>
+          Close
+        </button>
+        {failed.again && (
+          <button type="button" className="button dark" onClick={onAgain}>
+            See new costs
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}

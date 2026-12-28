@@ -1,0 +1,100 @@
+.sign-in {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+.sign-in-street {
+  position: relative;
+  padding: 40px max(var(--edge), calc(50vw - 440px)) 0;
+  background: var(--asphalt);
+  color: var(--chalk);
+}
+.sign-in-street .logo {
+  width: 206px;
+}
+.sign-in-street p {
+  margin-top: 14px;
+  font-size: 1.25rem;
+  line-height: 1.75rem;
+}
+.kerb-line {
+  width: calc(100% + 2 * max(var(--edge), calc(50vw - 440px)));
+  height: 160px;
+  margin: 20px calc(-1 * max(var(--edge), calc(50vw - 440px))) 0;
+}
+.sign-in main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 40px 88px;
+  width: 100%;
+  max-width: calc(880px + 2 * var(--edge));
+  margin: 0 auto;
+  padding: 56px var(--edge) 64px;
+}
+.sign-in h1 + p,
+.sign-in h2 + p {
+  margin-top: 6px;
+}
+.sign-in label {
+  display: block;
+  margin: 26px 0 6px;
+  font-weight: 600;
+  line-height: 1.375rem;
+}
+.sign-in input {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 12px;
+  border: 1.5px solid var(--gravel);
+  border-radius: 6px;
+  background: var(--white);
+}
+.sign-in input[aria-invalid='true'] {
+  border-color: var(--brick);
+}
+.sign-in-hint {
+  margin-top: 6px;
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
+}
+.sign-in form .button {
+  margin-top: 20px;
+}
+/* The room is there from the beginning, so nothing moves when something goes wrong. */
+.sign-in-problem {
+  min-height: 48px;
+  margin-top: 14px;
+  color: var(--brick);
+  font-weight: 600;
+}
+.sign-in section {
+  padding-top: 7px;
+}
+.sign-in section .button {
+  margin-top: 20px;
+}
+@media (max-width: 45rem) {
+  .sign-in-street {
+    padding-top: 28px;
+  }
+  .sign-in-street .logo {
+    width: 160px;
+  }
+  .sign-in-street p {
+    font-size: 1.0625rem;
+    line-height: 1.5rem;
+  }
+  .kerb-line {
+    height: 96px;
+    margin-top: 12px;
+  }
+  .sign-in main {
+    grid-template-columns: minmax(0, 1fr);
+    padding-top: 32px;
+  }
+  .sign-in form .button,
+  .sign-in section .button {
+    width: 100%;
+  }
+}

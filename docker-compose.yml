@@ -135,6 +135,28 @@ services:
       server:
         condition: service_healthy
 
+  # The console for dispatchers: http://localhost:3000
+  web:
+    image: kerbline-web
+    build:
+      context: ./web
+    restart: unless-stopped
+    environment:
+      API: http://server:8080
+      # Anybody who can open the console can use this key. Leave it empty outside of a demo. It is a setting of its own,
+      # so that a real KERBLINE_ADMIN_KEY never gets here.
+      SAMPLE_KEY: ${KERBLINE_SAMPLE_KEY-demo-admin-key-change-me-0123456789}
+    ports:
+      - "127.0.0.1:${KERBLINE_WEB_PORT:-3000}:8080"
+    depends_on:
+      server:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/config.json"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   # Grafana with stores for metrics and traces:
   # KERBLINE_TELEMETRY=true docker compose --profile observability up -d
   telemetry:

@@ -1,0 +1,8 @@
+.message {
+  max-width: 640px;
+  padding: 64px var(--edge);
+}
+.message p {
+  margin: 8px 0 22px;
+  color: var(--gravel);
+}
