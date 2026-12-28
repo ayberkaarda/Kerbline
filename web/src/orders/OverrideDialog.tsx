@@ -45,7 +45,7 @@ export function OverrideDialog({ order, courier, news, couriers, onClose }: Prop
   const queries = useQueryClient();
   const candidates = useCandidates(order.id, news, true);
   const all = candidates.data?.items ?? [];
-  const { open, closed } = options(all, order.courierId);
+  const { open, closed } = options(all, order, couriers);
   const possible = acts(order);
 
   const [act, setAct] = useState<Act>('move');
@@ -55,7 +55,9 @@ export function OverrideDialog({ order, courier, news, couriers, onClose }: Prop
   const title = useRef<HTMLHeadingElement>(null);
 
   const doing = possible.includes(act) ? act : 'move';
-  const to = open.find(({ courierId }) => courierId === wanted) ?? open[0];
+  // Nobody is sent into the dark unless somebody says so.
+  const best = open.find(({ obstacle }) => obstacle !== 'SIGNAL_LOST');
+  const to = open.find(({ courierId }) => courierId === wanted) ?? best;
   const holder = all.find(({ courierId }) => courierId === order.courierId);
   const drop = courier?.stops.find(({ kind, orderId }) => kind === 'DROPOFF' && orderId === order.id);
   const arrivesNow = drop?.beginsAt ?? holder?.deliveryAt ?? null;
@@ -215,7 +217,9 @@ export function OverrideDialog({ order, courier, news, couriers, onClose }: Prop
                 ? 'Write a reason first.'
                 : needed === undefined
                   ? doing === 'move'
-                    ? 'Nobody can be chosen.'
+                    ? open.length > 0
+                      ? 'Choose a courier first.'
+                      : 'Nobody can be chosen.'
                     : 'The couriers are not compared yet.'
                   : ''}
             </p>
@@ -353,7 +357,7 @@ function Confirm({ decision, order, holder, arrivesNow, text, busy, title, onBac
   }, []);
   const asked = question(decision, order);
   const warned = decision.act === 'move' ? warning(decision.to, order) : null;
-  const serious = decision.act === 'drop' || (warned !== null && warned.short !== 'again');
+  const serious = decision.act === 'drop' || (warned !== null && !warned.calm);
   const from = order.courierId;
   return (
     <>

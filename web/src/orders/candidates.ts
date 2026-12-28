@@ -23,9 +23,15 @@ export const points = (cost: number) => (Math.abs(cost) < 0.05 ? 0 : cost).toFix
 
 export const isValid = ({ obstacle, cost }: Candidate) => obstacle === null && cost !== null;
 
-/** A dispatcher can insist on a broken rule, but nobody can carry too much, and nobody is sent into the dark. */
-export const canBeChosen = ({ obstacle, cost }: Candidate) =>
-  obstacle !== 'TOO_BIG' && obstacle !== 'SIGNAL_LOST' && cost !== null;
+const isTooSmall = (courier: Courier | undefined, { size }: Order) =>
+  courier !== undefined && courier.capacity < size;
+
+/**
+ * A dispatcher can insist on everything that is possible (docs/adr/0011). Somebody without a signal can be right at the
+ * shop, and the server says nothing about them but that.
+ */
+export const canBeChosen = ({ obstacle, cost }: Candidate, order: Order, courier?: Courier) =>
+  obstacle === 'SIGNAL_LOST' ? !isTooSmall(courier, order) : obstacle !== 'TOO_BIG' && cost !== null;
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 const whole = (minutes: number) => Math.max(Math.round(minutes), 1);
@@ -57,7 +63,9 @@ export function obstacle(candidate: Candidate, order: Order, courier?: Courier):
     case 'REFUSED':
       return 'Had it and gave it up';
     case 'SIGNAL_LOST':
-      return 'Signal lost';
+      return courier && isTooSmall(courier, order)
+        ? `Signal lost, holds ${courier.capacity}, needs ${order.size}`
+        : 'Signal lost';
   }
 }
 

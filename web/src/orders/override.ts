@@ -1,4 +1,4 @@
-import type { Candidate, Order } from '../api/client';
+import type { Candidate, Courier, Order } from '../api/client';
 import { clock, spare } from '../ui/time';
 import { canBeChosen, isValid, points } from './candidates';
 
@@ -14,13 +14,23 @@ export function acts({ state, pinned }: Order): Act[] {
 }
 
 /** Those who can be chosen, the best first, and those who cannot. The one who has the order is in neither. */
-export function options(candidates: Candidate[], holder: string | null) {
-  const others = candidates.filter(({ courierId }) => courierId !== holder);
-  return { open: others.filter(canBeChosen), closed: others.filter((each) => !canBeChosen(each)) };
+export function options(candidates: Candidate[], order: Order, couriers?: ReadonlyMap<string, Courier>) {
+  const others = candidates.filter(({ courierId }) => courierId !== order.courierId);
+  const isOpen = (each: Candidate) => canBeChosen(each, order, couriers?.get(each.courierId));
+  return { open: others.filter(isOpen), closed: others.filter((each) => !isOpen(each)) };
 }
 
-/** What has to be said before somebody insists, or null if no rule is broken. */
-export function warning(to: Candidate, order: Order): { title: string; text: string; short: string } | null {
+interface Warning {
+  title: string;
+  text: string;
+  /** For the list and the button. */
+  short: string;
+  /** Whether no promise and no shift is broken. */
+  calm?: true;
+}
+
+/** What has to be said before somebody insists, or null if there is nothing to say. */
+export function warning(to: Candidate, order: Order): Warning | null {
   const minutes = Math.max(Math.round(to.obstacleMinutes), 1);
   switch (to.obstacle) {
     case 'TOO_LATE': {
@@ -56,7 +66,15 @@ export function warning(to: Candidate, order: Order): { title: string; text: str
       return {
         title: `${to.courierId} had this order before.`,
         text: 'It rejected it, gave it back or lost it a short time ago.',
-        short: 'again',
+        short: 'gave it up before',
+        calm: true,
+      };
+    case 'SIGNAL_LOST':
+      return {
+        title: `Nobody knows where ${to.courierId} is.`,
+        text: 'Its last position is older than 60 s, so there is no cost and no time of arrival. The plan takes an order back from somebody who is silent for three minutes. A pin prevents that.',
+        short: 'signal lost',
+        calm: true,
       };
     default:
       return null;
@@ -65,21 +83,21 @@ export function warning(to: Candidate, order: Order): { title: string; text: str
 
 /** How the arrival is told in the list of couriers. */
 export function arrival(to: Candidate, order: Order): { text: string; late: boolean } {
+  if (to.obstacle === 'SIGNAL_LOST') return { text: 'Signal lost, arrival unknown', late: false };
   const at = to.deliveryAt ? `Arrives ${clock(to.deliveryAt)}` : 'Arrival unknown';
   if (to.deliveryAt && Date.parse(to.deliveryAt) > Date.parse(order.dueUntil)) {
     return { text: `${at}, ${spare(to.deliveryAt, order.dueUntil).text}`, late: true };
   }
   const why = warning(to, order);
-  return why
-    ? {
-        text: `${at}, ${why.short === 'again' ? 'gave it up before' : why.short}`,
-        late: to.obstacle !== 'REFUSED',
-      }
-    : { text: at, late: false };
+  return why ? { text: `${at}, ${why.short}`, late: !why.calm } : { text: at, late: false };
 }
 
 export const costOf = (candidate: Candidate | undefined) =>
-  !candidate ? 'unknown' : isValid(candidate) ? points(candidate.cost?.total ?? 0) : 'not valid';
+  !candidate || candidate.obstacle === 'SIGNAL_LOST'
+    ? 'unknown'
+    : isValid(candidate)
+      ? points(candidate.cost?.total ?? 0)
+      : 'not valid';
 
 /** What happens, in the words of the design. */
 export function consequence(decision: Decision, order: Order): string {

@@ -2,7 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 import type { Order } from '../api/client';
-import { order } from '../test/samples';
+import { candidate, order } from '../test/samples';
 import { openConsole } from '../test/console';
 import { board, candidates, offered, problem, say, service } from '../test/service';
 import { acts, failure, options, warning, whereabouts } from './override';
@@ -14,7 +14,7 @@ describe('what is possible', () => {
     expect(acts(order({ state: 'ASSIGNED', pinned: true }))).toEqual(['move', 'unpin', 'drop']);
   });
   it('leaves out the one who has the order already', () => {
-    expect(options(candidates, 'K-07').open.map(({ courierId }) => courierId)).toEqual(['K-06', 'K-04']);
+    expect(options(candidates, offered).open.map(({ courierId }) => courierId)).toEqual(['K-06', 'K-04']);
   });
   it('says only how much later another order gets, which may have been late before', () => {
     const [, second] = candidates;
@@ -60,11 +60,11 @@ it('says where an order is', () => {
 const settled = () => new Promise((done) => setTimeout(done, 650));
 
 describe('the dialog', () => {
-  const start = async () => {
+  const start = async (somebody = /K-06/) => {
     const user = await openConsole('/orders/4128');
     await user.click(await screen.findByRole('button', { name: 'Override' }));
     const dialog = within(await screen.findByRole('dialog'));
-    await dialog.findByRole('radio', { name: /K-06/ });
+    await dialog.findByRole('radio', { name: somebody });
     return { user, dialog };
   };
 
@@ -138,6 +138,38 @@ describe('the dialog', () => {
     await user.click(dialog.getByRole('button', { name: 'Pin #4128 to K-07' }));
     await waitFor(() => {
       expect(sent).toEqual([{ reason: 'Knows the way', courierId: 'K-07', version: 3, pin: true }]);
+    });
+  });
+
+  it('gives an order to somebody without a signal, but only if that is said', async () => {
+    const lost = {
+      ...candidate('K-11', { version: 8, obstacle: 'SIGNAL_LOST', cost: null }),
+      pickupAt: null,
+      deliveryAt: null,
+    };
+    service.use(
+      http.get('*/v1/orders/:id/candidates', () => HttpResponse.json({ orderId: 4128, items: [lost] })),
+    );
+    const sent = listen('assign');
+    const { user, dialog } = await start(/K-11/);
+    const option = dialog.getByRole('radio', { name: /^K-11\s*Signal lost, arrival unknown$/ });
+    expect(option).not.toBeChecked();
+    await user.type(dialog.getByLabelText(/^Reason/), 'Stands in the shop');
+    expect(dialog.getByRole('button', { name: 'Review' })).toBeDisabled();
+    expect(dialog.getByText('Choose a courier first.')).toBeVisible();
+    await user.click(option);
+    await user.click(dialog.getByRole('button', { name: 'Review' }));
+    expect(dialog.getByText(/^Nobody knows where/)).toHaveTextContent('Nobody knows where K-11 is.');
+    expect(dialog.getAllByRole('row').map((row) => row.textContent)).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/^Arrives.*unknown$/),
+        expect.stringMatching(/^Cost.*unknown$/),
+      ]),
+    );
+    await settled();
+    await user.click(dialog.getByRole('button', { name: 'Give #4128 to K-11' }));
+    await waitFor(() => {
+      expect(sent).toEqual([{ reason: 'Stands in the shop', courierId: 'K-11', version: 8 }]);
     });
   });
 
