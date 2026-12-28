@@ -63,11 +63,12 @@ class StrategiesTest {
                     .findFirst()
                     .orElseThrow();
             assertThat(route.version()).isEqualTo(courier.version());
-            assertThat(route.orders())
-                    .isNotEmpty()
-                    .allSatisfy(order -> assertThat(open.remove(order) != null)
-                            .as("each order goes to one courier")
-                            .isTrue());
+            assertThat(route.orders()).isNotEmpty();
+            for (long order : route.orders()) {
+                OpenOrder given = open.remove(order);
+                assertThat(given).as("each order goes to one courier").isNotNull();
+                assertThat(given.notFor()).doesNotContain(courier.id());
+            }
             checkStops(courier, route);
             checkTimes(snapshot, courier, route);
         }

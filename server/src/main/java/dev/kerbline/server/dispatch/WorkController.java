@@ -5,6 +5,8 @@ import dev.kerbline.server.orders.OrderView;
 import dev.kerbline.server.web.ApiException;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -19,6 +21,15 @@ class WorkController {
 
     /** Who says so. */
     record CourierRequest(@NotBlank String courierId) {}
+
+    /**
+     * An order that a courier has accepted and does not want any more.
+     *
+     * @param note what the courier says about it
+     */
+    record GiveBackRequest(
+            @NotBlank String courierId,
+            @Nullable @Size(min = 1, max = 500) String note) {}
 
     private static final int ATTEMPTS = 5;
 
@@ -39,6 +50,13 @@ class WorkController {
     @PostMapping("/delivered")
     OrderView delivered(@PathVariable long id, @Valid @RequestBody CourierRequest request) {
         dispatch.delivered(id, request.courierId());
+        return order(id);
+    }
+
+    /** The courier cannot do it after all. Somebody else gets it. */
+    @PostMapping("/give-back")
+    OrderView giveBack(@PathVariable long id, @Valid @RequestBody GiveBackRequest request) {
+        dispatch.giveBack(id, request.courierId(), request.note());
         return order(id);
     }
 

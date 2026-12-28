@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 import org.springframework.boot.test.context.TestComponent;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import tools.jackson.databind.JsonNode;
 
 /** Couriers and orders for tests. */
 @TestComponent
@@ -18,15 +19,19 @@ public class City {
     private static final AtomicLong NEXT = new AtomicLong();
 
     private final Api api;
+    private final Infrastructure.TestClock clock;
 
-    City(Api api) {
+    City(Api api, Infrastructure.TestClock clock) {
         this.api = api;
+        this.clock = clock;
     }
 
     /** Everything that happened before is over. */
     public void clear() {
         JdbcClient database = Infrastructure.superuser();
-        database.sql("truncate route_stop, assignment, delivery_order, courier").update();
+        database.sql("truncate intervention, route_stop, assignment, offer, delivery_order, courier")
+                .update();
+        clock.reset();
     }
 
     /** An order that can be sent. */
@@ -73,7 +78,7 @@ public class City {
     }
 
     public void see(String courier, double latitude) {
-        see(courier, latitude, Instant.now());
+        see(courier, latitude, clock.instant());
     }
 
     public void see(String courier, double latitude, Instant at) {
@@ -92,6 +97,29 @@ public class City {
                                         "longitude",
                                         14.5))))
                 .expect(202);
+    }
+
+    /** The question that a courier has not answered. */
+    public JsonNode offer(String courier) {
+        return api.admin().get("/v1/couriers/" + courier).expect(200).body().path("offer");
+    }
+
+    public Api.Response answer(long offer, String what, String courier) {
+        return api.admin().post("/v1/offers/%d/%s".formatted(offer, what), Map.of("courierId", courier));
+    }
+
+    /** Everybody says yes to everything. */
+    public void acceptAll() {
+        for (JsonNode courier :
+                api.admin().get("/v1/couriers").body().path("items").values()) {
+            if (!courier.path("offer").isNull()) {
+                answer(
+                                courier.path("offer").path("id").asLong(),
+                                "accept",
+                                courier.path("id").asString())
+                        .expect(200);
+            }
+        }
     }
 
     public Api.Response report(long order, String what, String courier) {

@@ -16,6 +16,7 @@ import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * A snapshot in numbers, so that a search can look at thousands of routes. Couriers and orders have the numbers of
@@ -68,8 +69,24 @@ final class Routing {
         private long delay;
         private long tight;
         private long late;
+        /** The rule that is broken for the longest time, if that is allowed at all. */
+        private long broken;
+
+        private Obstacle obstacle;
+        private int obstacleOrder;
+
+        private void obstruct(Obstacle what, int order, long millis) {
+            if (millis > broken) {
+                broken = millis;
+                obstacle = what;
+                obstacleOrder = order;
+            }
+        }
 
         private void clear() {
+            broken = 0;
+            obstacle = null;
+            obstacleOrder = -1;
             riding = waiting = delay = tight = late = 0;
         }
 
@@ -96,6 +113,16 @@ final class Routing {
             return cost < IMPOSSIBLE;
         }
     }
+
+    /**
+     * A courier who takes an order along, perhaps against the rules.
+     *
+     * @param at the place in the route, or an impossible one if it does not even fit
+     * @param obstacle what stands against it, or null
+     * @param obstacleOrder the ID of the accepted order that would suffer, or -1
+     * @param broken for how many milliseconds the rule is broken
+     */
+    record Trial(Insertion at, Cost cost, Obstacle obstacle, long obstacleOrder, long broken) {}
 
     Routing(Snapshot snapshot, TravelTimes travel) {
         this.snapshot = snapshot;
@@ -224,6 +251,15 @@ final class Routing {
      * promise of a new order that may not be late, or make an accepted order later than its promise and than it was.
      */
     private double cost(int courier, int[] stops, int length) {
+        return cost(courier, stops, length, false);
+    }
+
+    /**
+     * The same.
+     *
+     * @param isForced whether promises and shifts may be broken. The terms say by how much
+     */
+    private double cost(int courier, int[] stops, int length, boolean isForced) {
         terms.clear();
         int load = onBoard[courier];
         int capacity = couriers.get(courier).route().capacity();
@@ -248,7 +284,15 @@ final class Routing {
                 boolean isNew = order < open;
                 if (spare < 0) {
                     if (isNew ? !mayBeLate[order] : begins > accepted[order]) {
-                        return IMPOSSIBLE;
+                        if (!isForced) {
+                            return IMPOSSIBLE;
+                        }
+                        if (isNew) {
+                            terms.obstruct(Obstacle.TOO_LATE, -1, -spare);
+                        } else {
+                            terms.obstruct(
+                                    Obstacle.BREAKS_PROMISE, order, begins - Math.max(due[order], accepted[order]));
+                        }
                     }
                     terms.late -= spare;
                 }
@@ -261,7 +305,10 @@ final class Routing {
             place = stop;
         }
         if (length > 0 && at > shiftEnds[courier]) {
-            return IMPOSSIBLE;
+            if (!isForced) {
+                return IMPOSSIBLE;
+            }
+            terms.obstruct(Obstacle.SHIFT_ENDS, -1, at - shiftEnds[courier]);
         }
         return terms.total();
     }
@@ -285,7 +332,9 @@ final class Routing {
 
     /** Tries every place in a route for an order. The other stops keep their order. */
     Insertion insertion(int courier, int[] stops, int order) {
-        if (sizes[order] > couriers.get(courier).route().capacity() || before[courier] == IMPOSSIBLE) {
+        if (sizes[order] > couriers.get(courier).route().capacity()
+                || before[courier] == IMPOSSIBLE
+                || isRefused(courier, order)) {
             return Insertion.NONE;
         }
         double without = cost(courier, stops, stops.length);
@@ -302,6 +351,63 @@ final class Routing {
             }
         }
         return best;
+    }
+
+    /** Whether the courier does not get this open order, whatever it costs. */
+    boolean isRefused(int courier, int order) {
+        return snapshot.orders()
+                .get(order)
+                .notFor()
+                .contains(couriers.get(courier).id());
+    }
+
+    /**
+     * How a courier would take an order along if somebody insists, and what stands against it. A rule that is broken
+     * for a short time is better than one that is broken for a long time.
+     */
+    Trial trial(int courier, int[] stops, int order) {
+        if (sizes[order] > couriers.get(courier).route().capacity()) {
+            return new Trial(Insertion.NONE, Cost.NOTHING, Obstacle.TOO_BIG, -1, 0);
+        }
+        cost(courier, stops, stops.length, true);
+        Cost without = terms.cost();
+        int[] with = new int[stops.length + 2];
+        Trial best = null;
+        double least = IMPOSSIBLE;
+        for (int pickup = 0; pickup <= stops.length; pickup++) {
+            for (int dropoff = pickup; dropoff <= stops.length; dropoff++) {
+                fill(with, stops, order, pickup, dropoff);
+                double total = cost(courier, with, with.length, true);
+                if (total == IMPOSSIBLE) {
+                    continue;
+                }
+                double rank = total + terms.broken / MINUTE * 1e6;
+                if (rank < least) {
+                    least = rank;
+                    best = new Trial(
+                            new Insertion(total, pickup, dropoff),
+                            terms.cost().minus(without),
+                            terms.obstacle,
+                            terms.obstacleOrder < 0
+                                    ? -1
+                                    : orders.get(terms.obstacleOrder).id(),
+                            terms.broken);
+                }
+            }
+        }
+        // There is always the end of the route.
+        return Objects.requireNonNull(best);
+    }
+
+    /** When the stops of a route begin. */
+    Instant begins(int courier, int[] stops, int stop) {
+        int[] times = begins(courier, stops);
+        for (int i = 0; i < stops.length; i++) {
+            if (stops[i] == stop) {
+                return snapshot.now().plusMillis(times[i]);
+            }
+        }
+        throw new IllegalArgumentException("There is no such stop");
     }
 
     private static void fill(int[] with, int[] stops, int order, int pickup, int dropoff) {
@@ -356,22 +462,28 @@ final class Routing {
         return nearest;
     }
 
-    /** Back to words. The domain checks each route once more. */
+    /** The route of a courier with these stops. The domain checks it once more. */
+    Route route(int courier, int[] stops) {
+        return new Route(
+                couriers.get(courier).route().capacity(),
+                Arrays.stream(stops)
+                        .mapToObj(stop -> (stop & 1) == 0
+                                ? Stop.pickup(orders.get(stop >> 1))
+                                : Stop.dropoff(orders.get(stop >> 1)))
+                        .toList());
+    }
+
+    /** Back to words. */
     Plan plan(int[][] routes) {
         List<Plan.NewRoute> changed = new ArrayList<>();
         for (int c = 0; c < routes.length; c++) {
             Courier courier = couriers.get(c);
-            List<Stop> stops = new ArrayList<>();
-            List<Long> added = new ArrayList<>();
-            for (int stop : routes[c]) {
-                Order order = orders.get(stop >> 1);
-                stops.add((stop & 1) == 0 ? Stop.pickup(order) : Stop.dropoff(order));
-                if (stop >> 1 < open && (stop & 1) == 0) {
-                    added.add(order.id());
-                }
-            }
+            List<Long> added = Arrays.stream(routes[c])
+                    .filter(stop -> stop >> 1 < open && (stop & 1) == 0)
+                    .mapToObj(stop -> orders.get(stop >> 1).id())
+                    .toList();
             if (!added.isEmpty()) {
-                Route route = new Route(courier.route().capacity(), stops);
+                Route route = route(c, routes[c]);
                 changed.add(new Plan.NewRoute(
                         courier.id(),
                         courier.version(),

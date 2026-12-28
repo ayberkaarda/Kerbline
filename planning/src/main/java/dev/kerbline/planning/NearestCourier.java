@@ -43,6 +43,9 @@ public final class NearestCourier implements Strategy {
             Duration leastLate = null;
             for (GridIndex.Neighbour<String> near : index.nearest(open.order().pickup())) {
                 Courier courier = couriers.get(near.key());
+                if (open.notFor().contains(courier.id())) {
+                    continue;
+                }
                 Plan.NewRoute before = routes.get(courier.id());
                 Plan.NewRoute after = append(courier, before, open.order(), snapshot, travel);
                 if (after == null) {

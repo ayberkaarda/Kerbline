@@ -3,6 +3,7 @@ package dev.kerbline.domain;
 import static dev.kerbline.domain.OrderState.ASSIGNED;
 import static dev.kerbline.domain.OrderState.CANCELLED;
 import static dev.kerbline.domain.OrderState.DELIVERED;
+import static dev.kerbline.domain.OrderState.OFFERED;
 import static dev.kerbline.domain.OrderState.PICKED_UP;
 import static dev.kerbline.domain.OrderState.PLACED;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -23,6 +24,14 @@ class OrderStateTest {
         assertThat(PLACED.canBecome(ASSIGNED)).isTrue();
         assertThat(ASSIGNED.canBecome(PLACED)).isTrue();
         assertThat(PLACED.canBecome(PICKED_UP)).isFalse();
+    }
+
+    @Test
+    void nobodyFetchesWhatIsOnlyOffered() {
+        assertThat(OFFERED.canBecome(ASSIGNED)).isTrue();
+        assertThat(OFFERED.canBecome(PLACED)).isTrue();
+        assertThat(OFFERED.canBecome(PICKED_UP)).isFalse();
+        assertThat(ASSIGNED.canBecome(OFFERED)).isFalse();
     }
 
     @Test

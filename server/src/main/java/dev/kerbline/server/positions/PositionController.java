@@ -8,6 +8,7 @@ import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -44,10 +45,12 @@ class PositionController {
 
     private final KafkaTemplate<String, byte[]> kafka;
     private final JsonMapper json;
+    private final Clock clock;
 
-    PositionController(KafkaTemplate<String, byte[]> kafka, JsonMapper json) {
+    PositionController(KafkaTemplate<String, byte[]> kafka, JsonMapper json, Clock clock) {
         this.kafka = kafka;
         this.json = json;
+        this.clock = clock;
     }
 
     /** Answers when the readings are safe in Kafka. After an error they can all be sent again. */
@@ -72,7 +75,11 @@ class PositionController {
         CourierReading reading =
                 new CourierReading(position.courierId(), position.at(), position.latitude(), position.longitude());
         return kafka.send(new ProducerRecord<>(
-                PositionConfiguration.TOPIC, reading.courierId(), json.writeValueAsBytes(reading)));
+                PositionConfiguration.TOPIC,
+                null,
+                clock.millis(),
+                reading.courierId(),
+                json.writeValueAsBytes(reading)));
     }
 
     private static ApiException unavailable() {

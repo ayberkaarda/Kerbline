@@ -5,6 +5,7 @@ import java.sql.Types;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -49,6 +50,15 @@ class CourierStore {
                 .param("id", id)
                 .query(ROW)
                 .optional();
+    }
+
+    List<CourierRow> find(Collection<String> ids) {
+        return ids.isEmpty()
+                ? List.of()
+                : jdbc.sql("select * from courier where id in (:ids) order by id")
+                        .param("ids", ids)
+                        .query(ROW)
+                        .list();
     }
 
     List<CourierRow> list() {

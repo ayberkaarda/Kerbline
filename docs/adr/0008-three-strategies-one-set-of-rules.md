@@ -28,7 +28,7 @@ More orders with a courier are always better than a cheaper plan with fewer.
 
 **A budget ends each round:** a number of iterations, or the time. Then the best plan so far is stored. With the same snapshot, seed and iterations the plan is the same, so a strange one can be looked at again.
 
-**`matching` is the default.** `insertion` comes closest to the optimum in a single round with several orders, but over whole days it did not bring more orders in time ([strategies.md](../strategies.md)).
+**`matching` is the default.** `insertion` comes closest to the optimum in a single round with several orders, but over whole days the two are within a point of each other, and `matching` is easier to explain ([strategies.md](../strategies.md)).
 
 ## Alternatives
 

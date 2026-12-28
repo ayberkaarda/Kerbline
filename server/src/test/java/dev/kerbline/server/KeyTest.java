@@ -47,12 +47,22 @@ class KeyTest {
             "/v1/positions",
             "/v1/orders/1/picked-up",
             "/v1/orders/1/delivered",
+            "/v1/orders/1/give-back",
+            "/v1/offers/1/accept",
+            "/v1/offers/1/reject",
             "/v1/couriers/nobody/start-shift",
             "/v1/couriers/nobody/end-shift"
         }) {
             assertThat(client.post(path, Map.of()).status() != 403).as(path).isEqualTo(report);
         }
-        assertThat(client.post("/v1/couriers", Map.of()).status() != 403).isEqualTo(dispatch);
+        for (String path : new String[] {
+            "/v1/couriers", "/v1/orders/1/assign", "/v1/orders/1/unassign", "/v1/orders/1/pin", "/v1/orders/1/unpin"
+        }) {
+            assertThat(client.post(path, Map.of()).status() != 403).as(path).isEqualTo(dispatch);
+        }
+        for (String path : new String[] {"/v1/board", "/v1/orders/1/history", "/v1/orders/1/candidates"}) {
+            assertThat(client.get(path).status() != 403).as(path).isEqualTo(read);
+        }
         assertThat(client.get("/v1/keys").status() != 403).isEqualTo(keys);
     }
 

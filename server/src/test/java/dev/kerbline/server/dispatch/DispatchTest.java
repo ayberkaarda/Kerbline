@@ -61,6 +61,11 @@ class DispatchTest {
         city.clear();
     }
 
+    private void plan() {
+        planner.run();
+        city.acceptAll();
+    }
+
     private JsonNode courier(String id) {
         return api.admin().get("/v1/couriers/" + id).expect(200).body();
     }
@@ -73,6 +78,9 @@ class DispatchTest {
 
         assertThat(planner.run()).isEqualTo(new Planner.Round(1, 1));
         assertThat(city.order(order).text("courierId")).isEqualTo(near);
+        assertThat(city.order(order).text("state")).isEqualTo("OFFERED");
+        assertThat(city.report(order, "picked-up", near).problem(409)).isEqualTo("wrong_state");
+        city.acceptAll();
         assertThat(city.order(order).text("state")).isEqualTo("ASSIGNED");
         assertThat(courier(near).path("stops").values())
                 .extracting(stop ->
@@ -103,7 +111,7 @@ class DispatchTest {
         String courier = city.courier(6, 46.048);
         long kept = city.place(2);
         long cancelled = city.place(2);
-        planner.run();
+        plan();
         api.admin().post("/v1/orders/" + cancelled + "/cancel", null).expect(200);
         api.admin().post("/v1/orders/" + cancelled + "/cancel", null).expect(200);
 
@@ -117,7 +125,7 @@ class DispatchTest {
     void whatIsNotOnBoardGoesBackWhenTheShiftEnds() {
         String courier = city.courier(6, 46.048);
         long onBoard = city.place(2);
-        planner.run();
+        plan();
         city.report(onBoard, "picked-up", courier).expect(200);
         assertThat(api.admin()
                         .post("/v1/couriers/" + courier + "/end-shift", null)
@@ -126,17 +134,17 @@ class DispatchTest {
         city.report(onBoard, "delivered", courier).expect(200);
 
         long waiting = city.place(2);
-        planner.run();
+        plan();
         JsonNode after = api.admin()
                 .post("/v1/couriers/" + courier + "/end-shift", null)
                 .expect(200)
                 .body();
         assertThat(after.path("onDuty").asBoolean()).isFalse();
         assertThat(city.order(waiting).text("state")).isEqualTo("PLACED");
-        planner.run();
+        plan();
         assertThat(city.order(waiting).text("state")).isEqualTo("PLACED");
         city.startShift(courier);
-        planner.run();
+        plan();
         assertThat(city.order(waiting).text("courierId")).isEqualTo(courier);
     }
 
@@ -172,11 +180,11 @@ class DispatchTest {
         long takenBack = twoOrders.orders().getFirst();
         api.admin().post("/v1/orders/" + takenBack + "/cancel", null).expect(200);
 
-        assertThat(dispatch.store(ofFirst, "test")).isEmpty();
-        assertThat(dispatch.store(twoOrders, "test"))
+        assertThat(dispatch.offer(ofFirst, "test", Map.of())).isEmpty();
+        assertThat(dispatch.offer(twoOrders, "test", Map.of()))
                 .containsExactly(twoOrders.orders().getLast());
         assertThat(courier(second).path("stops").values()).hasSize(2);
-        assertThat(dispatch.store(twoOrders, "test")).isEmpty();
+        assertThat(dispatch.offer(twoOrders, "test", Map.of())).isEmpty();
     }
 
     private static Plan.NewRoute route(Plan plan, String courier) {
@@ -194,7 +202,7 @@ class DispatchTest {
                 .sql("update courier set shift_ends_at = now() - interval '1 second' where id = :id")
                 .param("id", courier)
                 .update();
-        planner.run();
+        plan();
         assertThat(city.order(order).text("state")).isEqualTo("PLACED");
 
         String unseen = "K-unseen";
@@ -202,7 +210,7 @@ class DispatchTest {
                 .post("/v1/couriers", Map.of("id", unseen, "vehicle", "CAR", "capacity", 12))
                 .expect(201);
         city.startShift(unseen);
-        planner.run();
+        plan();
         assertThat(city.order(order).text("state")).isEqualTo("PLACED");
     }
 
@@ -231,6 +239,10 @@ class DispatchTest {
                 "update assignment set ended_at = now(), ending = 'CANCELLED'",
                 // On board, but still to be fetched.
                 "update delivery_order set state = 'PICKED_UP', picked_up_at = now()",
+                // Offered, although the courier has said yes, and a question about nothing.
+                "update delivery_order set state = 'OFFERED'",
+                "update offer set closed_at = null, answer = null",
+                "insert into offer (courier_id, expires_at) values ('other', now() + interval '1 minute')",
             })
     void theDatabaseKnowsWhatIsImpossible(String change) {
         city.courier(6, 46.048);
@@ -238,7 +250,8 @@ class DispatchTest {
                 .post("/v1/couriers", Map.of("id", "other", "vehicle", "SCOOTER", "capacity", 6))
                 .expect(201);
         city.place(4);
-        assertThat(planner.run().stored()).isEqualTo(1);
+        assertThat(planner.run().offered()).isEqualTo(1);
+        city.acceptAll();
 
         JdbcClient superuser = Infrastructure.superuser();
         assertThatThrownBy(() -> superuser.sql(change).update()).isInstanceOf(DataIntegrityViolationException.class);

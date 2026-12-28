@@ -89,6 +89,24 @@ kerbline:
     map: ${KERBLINE_MAP:classpath:maps/ljubljana.roads.gz}
     # The ways to so many stops are remembered, with about 100 KB for each.
     stops: 1000
+  offers:
+    # A courier has so much time to answer.
+    timeout: ${KERBLINE_OFFER_TIMEOUT:40s}
+    # Somebody who did not want an order is not asked for it again for so long.
+    pause: 10m
+    # Who was not heard of for so long loses what is not on board yet.
+    lost: 3m
+    # Later than the promise by more than this, and somebody else can keep it: then it goes there.
+    behind: 2m
+  live:
+    every: 1s
+    # How many people may watch on one instance.
+    dispatchers: 200
+    recipients: 5000
+    # Signs the links of recipients. Set your own, the same for all instances.
+    secret: ${KERBLINE_TRACKING_SECRET}
+    # A link works for so long after the order is over.
+    after: 2h
 
 server:
   port: 8080
