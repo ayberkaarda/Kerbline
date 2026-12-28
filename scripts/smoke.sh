@@ -30,11 +30,19 @@ order=$(call POST /v1/orders "{\"reference\":\"$run\",\"size\":2,
   \"dropoff\":{\"name\":\"9 Cinder Row\",\"latitude\":46.0600,\"longitude\":14.5000},
   \"readyAt\":\"$(at now)\",\"dueFrom\":\"$(at now)\",\"dueUntil\":\"$(at '+40 minutes')\"}" | grep -o '^{"id":[0-9]*' | cut -d: -f2)
 eventually "a planning round finds the courier" \
-  "call GET /v1/orders/$order | grep -q '\"state\":\"ASSIGNED\".*\"courierId\":\"$run\"'"
+  "call GET /v1/orders/$order | grep -q '\"state\":\"OFFERED\".*\"courierId\":\"$run\"'"
+offer=$(call GET "/v1/couriers/$run" | grep -o '"offer":{"id":[0-9]*' | grep -o '[0-9]*$')
+call POST "/v1/offers/$offer/accept" "{\"courierId\":\"$run\"}" | grep -q '"answer":"ACCEPTED"'
+call GET "/v1/orders/$order/history" | grep -q '"candidates":\[{"courierId":"'"$run"'"'
+echo "ok: the courier takes it, and everybody can see why"
 call GET "/v1/orders/$order/estimate" | grep -q '"deliveryAt":"2'
 call GET "/v1/couriers/$run/path" | grep -q 'OpenStreetMap.*"isOnRoads":true'
 echo "ok: the arrival is known"
+token=$(call GET "/v1/orders/$order/tracking" | grep -o '"token":"[^"]*' | cut -d'"' -f4)
 call POST "/v1/orders/$order/picked-up" "{\"courierId\":\"$run\"}" | grep -q '"state":"PICKED_UP"'
+# The recipient has no key. curl ends with 28, because the stream does not.
+(curl -sN --max-time 5 "$api/v1/tracking/$token/live" || true) | grep -q '"state":"PICKED_UP".*"courier":{"latitude"'
+echo "ok: the recipient sees the courier"
 call POST "/v1/orders/$order/delivered" "{\"courierId\":\"$run\"}" | grep -q '"state":"DELIVERED"'
 call POST "/v1/couriers/$run/end-shift" | grep -q '"onDuty":false.*"stops":\[\]'
 echo "ok: delivered"
