@@ -130,27 +130,36 @@ public class OrderStore {
                 .list();
     }
 
-    /** Orders of some zones without a courier that will be ready soon, the most urgent first. */
+    /**
+     * Orders of some zones without a courier that will be ready soon, the most urgent first. If there are more than the
+     * limit, a quarter of the places goes to any of the others. Otherwise orders that nobody can bring would keep
+     * everything out that comes after them.
+     */
     public List<OrderRow> open(Collection<String> zones, Instant readyBefore, int limit) {
         return zones.isEmpty()
                 ? List.of()
                 : jdbc.sql(SELECT + """
-                        where o.state = 'PLACED' and o.zone in (:zones) and o.ready_at <= :readyBefore
-                        order by o.due_until, o.id limit :limit
+                        where o.id in (
+                            select id from (
+                                select id, row_number() over (order by due_until, id) as place from delivery_order
+                                where state = 'PLACED' and zone in (:zones) and ready_at <= :readyBefore) waiting
+                            order by place > :urgent, random() limit :limit)
+                        order by o.due_until, o.id
                         """)
                         .param("zones", zones)
                         .param("readyBefore", time(readyBefore))
+                        .param("urgent", limit - limit / 4)
                         .param("limit", limit)
                         .query(ROW)
                         .list();
     }
 
     /** Orders that are not over yet, the most urgent first. */
-    public List<OrderRow> active(int limit) {
+    public List<OrderRow> active() {
         return jdbc.sql(SELECT + """
                         where o.state in ('PLACED', 'OFFERED', 'ASSIGNED', 'PICKED_UP')
-                        order by o.due_until, o.id limit :limit
-                        """).param("limit", limit).query(ROW).list();
+                        order by o.due_until, o.id
+                        """).query(ROW).list();
     }
 
     public List<OrderRow> find(Collection<Long> ids) {

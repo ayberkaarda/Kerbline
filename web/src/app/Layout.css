@@ -128,9 +128,28 @@
     text-decoration: none;
   }
   .header-state {
+    align-items: center;
+    gap: 10px;
     margin-right: 0;
   }
-  .header-lost span {
+  /* There is only room for what happened and since when. A screen reader says all of it. */
+  .header-lost {
+    line-height: 1.125rem;
+  }
+  .header-lost b {
+    display: block;
+    white-space: nowrap;
+  }
+  /* The time that it is now would only look like the time of the board. */
+  .header-state:has(.text-button) + .header-clock {
     display: none;
+  }
+  .header-more {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }

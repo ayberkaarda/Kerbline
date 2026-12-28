@@ -1,6 +1,7 @@
 package dev.kerbline.server.dispatch;
 
 import dev.kerbline.server.access.Caller;
+import dev.kerbline.server.dispatch.RouteStore.Ending;
 import dev.kerbline.server.orders.OrderStore;
 import dev.kerbline.server.orders.OrderView;
 import dev.kerbline.server.web.ApiException;
@@ -47,11 +48,13 @@ class WorkController {
 
     private final DispatchService dispatch;
     private final OrderStore orders;
+    private final Releases releases;
     private final MeterRegistry metrics;
 
-    WorkController(DispatchService dispatch, OrderStore orders, MeterRegistry metrics) {
+    WorkController(DispatchService dispatch, OrderStore orders, Releases releases, MeterRegistry metrics) {
         this.dispatch = dispatch;
         this.orders = orders;
+        this.releases = releases;
         this.metrics = metrics;
         // A rate needs to see the counter before it grows.
         deliveries(true);
@@ -83,6 +86,7 @@ class WorkController {
     @PostMapping("/give-back")
     OrderView giveBack(@PathVariable long id, @Valid @RequestBody GiveBackRequest request) {
         dispatch.giveBack(id, request.courierId(), request.note());
+        releases.count(Ending.GIVEN_BACK, 1);
         return order(id);
     }
 

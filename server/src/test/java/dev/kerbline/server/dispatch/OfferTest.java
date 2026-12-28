@@ -243,8 +243,16 @@ class OfferTest {
                 .containsExactly("PIN", "ASSIGN");
         assertThat(interventions.path(1).path("reason").asString()).isEqualTo("Waits at the door already");
 
+        for (String what : new String[] {"unpin", "pin", "unassign"}) {
+            assertThat(api.admin()
+                            .post("/v1/orders/" + order + "/" + what, Map.of("courierId", near, "reason", "Not theirs"))
+                            .problem(409))
+                    .as("the dispatcher means somebody else")
+                    .isEqualTo("changed");
+        }
+        assertThat(city.order(order).text("courierId")).isEqualTo(far);
         api.admin()
-                .post("/v1/orders/" + order + "/unpin", Map.of("reason", "No need"))
+                .post("/v1/orders/" + order + "/unpin", Map.of("courierId", far, "reason", "No need"))
                 .expect(200);
         api.admin()
                 .post("/v1/orders/" + order + "/unassign", Map.of("reason", "Their mistake"))
@@ -329,6 +337,50 @@ class OfferTest {
         later(Duration.ofSeconds(200), next.equals(other) ? third : other);
         keeper.leaveTheLost();
         assertThat(city.order(waiting).text("courierId")).isEqualTo(next);
+    }
+
+    @Test
+    void theOnlyCourierKeepsTheOrdersWithoutASignal() {
+        String only = city.courier(6, 46.049);
+        long order = city.place(1);
+        planner.run();
+        city.acceptAll();
+        later(Duration.ofSeconds(200));
+        keeper.leaveTheLost();
+        assertThat(city.order(order).text("courierId")).isEqualTo(only);
+    }
+
+    @Test
+    void whoForgetsToEndTheShiftKeepsOnlyWhatIsOnBoard() {
+        String courier = city.courier(6, 46.049);
+        long onBoard = city.place(1);
+        planner.run();
+        city.acceptAll();
+        city.report(onBoard, "picked-up", courier).expect(200);
+        long waiting = city.place(1);
+        planner.run();
+        city.acceptAll();
+        api.admin()
+                .post("/v1/orders/" + waiting + "/pin", Map.of("reason", "Regular customer"))
+                .expect(200);
+
+        endedAgo("1 minute");
+        keeper.endForgottenShifts();
+        assertThat(city.order(waiting).text("courierId"))
+                .as("perhaps on the way")
+                .isEqualTo(courier);
+        endedAgo("4 minutes");
+        keeper.endForgottenShifts();
+        assertThat(endings(waiting)).containsExactly(courier + " SHIFT_ENDED");
+        assertThat(city.order(waiting).text("state")).isEqualTo("PLACED");
+        assertThat(city.order(onBoard).text("courierId")).isEqualTo(courier);
+        city.report(onBoard, "delivered", courier).expect(200);
+    }
+
+    private static void endedAgo(String time) {
+        Infrastructure.superuser()
+                .sql("update courier set shift_ends_at = now() - interval '%s'".formatted(time))
+                .update();
     }
 
     @Test

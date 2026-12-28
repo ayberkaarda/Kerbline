@@ -51,7 +51,7 @@ public final class InsertionSearch implements Strategy {
         private final Routing routing;
         private final Budget budget;
         private final Random random;
-        private final int[][] candidates;
+        private final Routing.Nearby[] candidates;
         /** Remembers insertions until the route of the courier changes. */
         private final Insertion[][] insertions;
 
@@ -100,12 +100,11 @@ public final class InsertionSearch implements Strategy {
                     int first = -1;
                     double cheapest = Routing.IMPOSSIBLE;
                     double second = Routing.IMPOSSIBLE;
-                    int asked = 0;
-                    for (int c : candidates[o]) {
-                        if ((asked >= CANDIDATES && first >= 0) || budget.isOver()) {
+                    for (int asked = 0; (asked < CANDIDATES || first < 0) && !budget.isOver(); asked++) {
+                        int c = candidates[o].get(asked);
+                        if (c < 0) {
                             break;
                         }
-                        asked++;
                         double cost = insertion(o, c).cost();
                         if (cost < cheapest) {
                             second = cheapest;

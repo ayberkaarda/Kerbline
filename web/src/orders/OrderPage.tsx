@@ -48,7 +48,7 @@ function NoSuchOrder() {
 
 function OrderLoader({ id }: { id: number }) {
   useTitle(`Assignment #${id}`);
-  const { board } = useLive();
+  const { board, loads } = useLive();
   const onBoard = board?.orders.get(id);
   const courier = board?.couriers.get(onBoard?.courierId ?? '');
   // An order never comes back once it is over, so nothing can be newer than that.
@@ -83,6 +83,7 @@ function OrderLoader({ id }: { id: number }) {
     order.previous?.endedAt,
     courier?.offer?.id,
     courier && routeKey(courier),
+    loads,
   ].join(' ');
   return <OrderView order={order} courier={courier} news={news} />;
 }

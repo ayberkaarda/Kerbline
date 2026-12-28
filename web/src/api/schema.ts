@@ -582,6 +582,7 @@ export interface components {
             endedAt: string;
         };
         ReasonRequest: {
+            courierId?: string;
             reason: string;
         };
         CourierRequest: {

@@ -64,9 +64,10 @@ export const toCity = (view: View, size: Size, { x, y }: Point): Point => ({
 
 /** Keeps the view inside the city, so that nobody gets lost beyond the last street. */
 export function within(view: View, size: Size, city: Box): View {
-  // A little more than the whole width, so that somebody at the northern end is not cut off.
-  const farthest =
-    0.72 * Math.max(size.width / (city.right - city.left), size.height / (city.bottom - city.top));
+  const wide = size.width / (city.right - city.left);
+  const high = size.height / (city.bottom - city.top);
+  // A little more than the whole width, and on a wide map as far as it takes to see both ends of the city.
+  const farthest = Math.min(0.72 * Math.max(wide, high), wide, high);
   const scale = Math.min(Math.max(view.scale, farthest), Math.max(CLOSEST, farthest));
   const between = (value: number, from: number, to: number, visible: number) =>
     to - from <= visible ? (from + to) / 2 : Math.min(Math.max(value, from + visible / 2), to - visible / 2);

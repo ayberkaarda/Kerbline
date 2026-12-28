@@ -23,9 +23,15 @@ export const points = (cost: number) => (Math.abs(cost) < 0.05 ? 0 : cost).toFix
 
 export const isValid = ({ obstacle, cost }: Candidate) => obstacle === null && cost !== null;
 
-/** A dispatcher can insist on a broken rule, but nobody can carry too much, and nobody is sent into the dark. */
-export const canBeChosen = ({ obstacle, cost }: Candidate) =>
-  obstacle !== 'TOO_BIG' && obstacle !== 'SIGNAL_LOST' && cost !== null;
+const isTooSmall = (courier: Courier | undefined, { size }: Order) =>
+  courier !== undefined && courier.capacity < size;
+
+/**
+ * A dispatcher can insist on everything that is possible (docs/adr/0011). Somebody without a signal can be right at the
+ * shop, and the server says nothing about them but that.
+ */
+export const canBeChosen = ({ obstacle, cost }: Candidate, order: Order, courier?: Courier) =>
+  obstacle === 'SIGNAL_LOST' ? !isTooSmall(courier, order) : obstacle !== 'TOO_BIG' && cost !== null;
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 const whole = (minutes: number) => Math.max(Math.round(minutes), 1);
@@ -36,7 +42,10 @@ const min = (minutes: number) =>
 const lateBy = ({ deliveryAt, obstacleMinutes }: Candidate, order: Order) =>
   deliveryAt ? Math.max(minutesBetween(order.dueUntil, deliveryAt), 1) : whole(obstacleMinutes);
 
-/** Why somebody is out, in a few words. */
+/**
+ * Why somebody is out, in a few words. The minutes of BREAKS_PROMISE are only those that this order adds, because the
+ * other one may have been late before.
+ */
 export function obstacle(candidate: Candidate, order: Order, courier?: Courier): string | null {
   switch (candidate.obstacle) {
     case null:
@@ -48,13 +57,15 @@ export function obstacle(candidate: Candidate, order: Order, courier?: Courier):
     case 'BREAKS_PROMISE':
       return candidate.obstacleOrderId === null
         ? 'Breaks a promise'
-        : `Makes #${candidate.obstacleOrderId} ${whole(candidate.obstacleMinutes)} min late`;
+        : `#${candidate.obstacleOrderId} late by ${whole(candidate.obstacleMinutes)} min more`;
     case 'SHIFT_ENDS':
       return `Shift ends ${whole(candidate.obstacleMinutes)} min too early`;
     case 'REFUSED':
       return 'Had it and gave it up';
     case 'SIGNAL_LOST':
-      return 'Signal lost';
+      return courier && isTooSmall(courier, order)
+        ? `Signal lost, holds ${courier.capacity}, needs ${order.size}`
+        : 'Signal lost';
   }
 }
 
@@ -111,7 +122,7 @@ export function explained(
     case 'TOO_LATE':
       return `Breaks the promise. It would arrive at ${candidate.deliveryAt ? clock(candidate.deliveryAt) : 'an unknown time'}, ${lateBy(candidate, order)} min late.`;
     case 'BREAKS_PROMISE':
-      return `Breaks a promise. ${candidate.obstacleOrderId === null ? 'Another order' : `#${candidate.obstacleOrderId}`} would arrive ${whole(candidate.obstacleMinutes)} min late.`;
+      return `Breaks a promise. ${candidate.obstacleOrderId === null ? 'Another order' : `#${candidate.obstacleOrderId}`} would be late by ${whole(candidate.obstacleMinutes)} min more than without this order.`;
     case 'SHIFT_ENDS':
       return `It would be done ${whole(candidate.obstacleMinutes)} min after the end of the shift.`;
     case 'REFUSED': {

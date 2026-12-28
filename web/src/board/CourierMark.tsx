@@ -27,7 +27,7 @@ export function CourierMark({ courier, state, chosen, now, dot = false, reachabl
       aria-label={`${courier.id}, ${VEHICLES[courier.vehicle].toLowerCase()}, ${STATES[state]}, ${seen(courier, now)}`}
       title={courier.id}
       tabIndex={reachable ? 0 : -1}
-      data-courier={courier.id}
+      data-step=""
       onClick={onChoose}
     >
       {dot ? '' : shortId(courier.id)}

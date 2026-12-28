@@ -30,6 +30,9 @@ class RaceTest {
     private static final int PLANNERS = 4;
     private static final int ORDERS = 120;
 
+    /** In two zones, whose border is at 46.035. So two planners want the same couriers all the time. */
+    private static final double[] SHOPS = {46.033, 46.037};
+
     @Autowired
     Api api;
 
@@ -48,7 +51,7 @@ class RaceTest {
     void noOrderHasTwoCouriersAndNobodyCarriesTooMuch() throws Exception {
         List<String> couriers = new ArrayList<>();
         for (int i = 0; i < COURIERS; i++) {
-            couriers.add(city.courier(6, 46.04 + i * 0.002));
+            couriers.add(city.courier(6, 46.03 + i * 0.002));
         }
         AtomicBoolean isOver = new AtomicBoolean();
         int cancelled = 0;
@@ -63,12 +66,12 @@ class RaceTest {
                 work.add(threads.submit(until(isOver, () -> nextStop(courier))));
             }
             work.add(threads.submit(until(isOver, () -> {
-                couriers.forEach(courier -> city.see(courier, 46.05));
+                couriers.forEach(courier -> city.see(courier, 46.035));
                 return null;
             })));
             Random random = new Random(7);
             for (int i = 0; i < ORDERS; i++) {
-                long order = city.place(1 + random.nextInt(4));
+                long order = city.place(1 + random.nextInt(4), SHOPS[i % 2]);
                 if (i % 4 == 0) {
                     int status = api.admin()
                             .post("/v1/orders/" + order + "/cancel", null)
@@ -89,6 +92,10 @@ class RaceTest {
 
         JdbcClient database = Infrastructure.superuser();
         assertThat(open()).isZero();
+        assertThat(database.sql("select count(*) from zone")
+                        .query(Integer.class)
+                        .single())
+                .isEqualTo(2);
         assertThat(database.sql("select count(*) from delivery_order where state = 'DELIVERED'")
                         .query(Integer.class)
                         .single())

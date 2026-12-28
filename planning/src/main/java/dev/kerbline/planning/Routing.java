@@ -13,7 +13,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.EnumMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -34,6 +36,9 @@ final class Routing {
     private static final double MINUTE = 60_000;
     private static final int AT_A_STOP = (int) Timetable.AT_A_STOP.toMillis();
     private static final int SPARE = Cost.SPARE_MINUTES * 60_000;
+    /** Longer than any shift. Far enough from the largest number that nothing overflows when it is added up. */
+    private static final int FOREVER = Integer.MAX_VALUE / 4;
+
     private static final double CELL_METERS = 500;
 
     private final Snapshot snapshot;
@@ -194,8 +199,7 @@ final class Routing {
     }
 
     private int millis(Instant time) {
-        return Math.clamp(
-                Duration.between(snapshot.now(), time).toMillis(), Integer.MIN_VALUE / 4, Integer.MAX_VALUE / 4);
+        return Math.clamp(Duration.between(snapshot.now(), time).toMillis(), -FOREVER, FOREVER);
     }
 
     int couriers() {
@@ -226,12 +230,16 @@ final class Routing {
         }
         int millis = known[from];
         if (millis < 0) {
-            millis = travel.between(couriers.get(courier).vehicle(), places[from], places[to])
-                            .seconds()
-                    * 1000;
+            long seconds = travel.between(couriers.get(courier).vehicle(), places[from], places[to])
+                    .seconds();
+            millis = (int) Math.min(1000 * seconds, FOREVER);
             known[from] = millis;
         }
         return millis;
+    }
+
+    private static int later(int time, int millis) {
+        return (int) Math.min((long) time + millis, 2L * FOREVER);
     }
 
     private int[] begins(int courier, int[] stops) {
@@ -239,8 +247,8 @@ final class Routing {
         int at = 0;
         int place = places.length - couriers.size() + courier;
         for (int i = 0; i < stops.length; i++) {
-            times[i] = Math.max(at + ride(courier, place, stops[i]), opens[stops[i]]);
-            at = times[i] + AT_A_STOP;
+            times[i] = Math.max(later(at, ride(courier, place, stops[i])), opens[stops[i]]);
+            at = later(times[i], AT_A_STOP);
             place = stops[i];
         }
         return times;
@@ -269,7 +277,7 @@ final class Routing {
             int stop = stops[i];
             int order = stop >> 1;
             int ride = ride(courier, place, stop);
-            int arrives = at + ride;
+            int arrives = later(at, ride);
             int begins = Math.max(arrives, opens[stop]);
             terms.riding += ride;
             terms.waiting += begins - arrives;
@@ -301,7 +309,7 @@ final class Routing {
                     terms.delay += begins - accepted[order];
                 }
             }
-            at = begins + AT_A_STOP;
+            at = later(begins, AT_A_STOP);
             place = stop;
         }
         if (length > 0 && at > shiftEnds[courier]) {
@@ -399,6 +407,19 @@ final class Routing {
         return Objects.requireNonNull(best);
     }
 
+    /** What an order costs in a route that somebody has already decided on. */
+    Trial trial(int courier, int[] without, int[] with) {
+        cost(courier, without, without.length, true);
+        Cost before = terms.cost();
+        double total = cost(courier, with, with.length, true);
+        return new Trial(
+                new Insertion(total, -1, -1),
+                terms.cost().minus(before),
+                terms.obstacle,
+                terms.obstacleOrder < 0 ? -1 : orders.get(terms.obstacleOrder).id(),
+                terms.broken);
+    }
+
     /** When the stops of a route begin. */
     Instant begins(int courier, int[] stops, int stop) {
         int[] times = begins(courier, stops);
@@ -428,8 +449,40 @@ final class Routing {
         return Arrays.stream(stops).filter(stop -> stop >> 1 != order).toArray();
     }
 
-    /** Couriers for each open order, the most promising first: those who are, or come, near the shop. */
-    int[][] nearest() {
+    /**
+     * Couriers for an open order, the most promising first: those who are, or come, near the shop. Looks only as far as
+     * somebody asks, because a round may have hundreds of orders and thousands of couriers.
+     */
+    final class Nearby {
+
+        private final Iterator<GridIndex.Neighbour<Integer>> places;
+        private final List<Integer> owners;
+        private final BitSet known = new BitSet();
+        private int[] found = new int[16];
+        private int count;
+
+        private Nearby(Iterator<GridIndex.Neighbour<Integer>> places, List<Integer> owners) {
+            this.places = places;
+            this.owners = owners;
+        }
+
+        /** The courier with this place in the list, or -1 if there are not so many. */
+        int get(int number) {
+            while (count <= number && count < couriers.size() && places.hasNext()) {
+                int courier = owners.get(places.next().key());
+                if (!known.get(courier)) {
+                    known.set(courier);
+                    if (count == found.length) {
+                        found = Arrays.copyOf(found, 2 * count);
+                    }
+                    found[count++] = courier;
+                }
+            }
+            return number < count ? found[number] : -1;
+        }
+    }
+
+    Nearby[] nearest() {
         GridIndex<Integer> index = new GridIndex<>(
                 CELL_METERS,
                 couriers.isEmpty() ? 0 : couriers.getFirst().place().latitude());
@@ -442,22 +495,9 @@ final class Routing {
                 owners.add(c);
             }
         }
-        int[][] nearest = new int[open][];
+        Nearby[] nearest = new Nearby[open];
         for (int o = 0; o < open; o++) {
-            boolean[] isKnown = new boolean[couriers.size()];
-            int[] found = new int[couriers.size()];
-            int count = 0;
-            for (GridIndex.Neighbour<Integer> near : index.nearest(places[2 * o])) {
-                int courier = owners.get(near.key());
-                if (!isKnown[courier]) {
-                    isKnown[courier] = true;
-                    found[count++] = courier;
-                    if (count == found.length) {
-                        break;
-                    }
-                }
-            }
-            nearest[o] = found;
+            nearest[o] = new Nearby(index.nearest(places[2 * o]).iterator(), owners);
         }
         return nearest;
     }

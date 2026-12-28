@@ -117,20 +117,72 @@ class CandidateTest {
     }
 
     @Test
+    void theExplanationIsAboutTheRouteOfThePlan() {
+        // Past the shop to somebody far in the north. This strategy fetches the new order only after that.
+        Order carried = new Order(9, SHOP, new Point(46.10, 14.5), 1, NOW, NOW, NOW.plus(Duration.ofHours(2)));
+        Courier courier = courier("one", 46.049, 6, 240, carried);
+        Snapshot snapshot = new Snapshot(NOW, List.of(new OpenOrder(order(1, 1, 90), false)), List.of(courier));
+        Plan plan = new NearestCourier().plan(snapshot, travel, Budget.of(1, 1));
+
+        Candidate chosen = Candidate.explain(snapshot, plan, travel, 5).get(1L).getFirst();
+        assertThat(chosen.route()).contains(plan.routes().getFirst().route());
+        assertThat(chosen.deliveryAt())
+                .contains(
+                        plan.routes().getFirst().timetable().entries().getLast().beginsAt());
+        assertThat(chosen.cost().total())
+                .isCloseTo(Score.of(snapshot, plan, travel).cost().total(), within(1e-6));
+        assertThat(chosen.cost().total())
+                .isGreaterThan(
+                        Candidate.forFirst(snapshot, travel).getFirst().cost().total());
+    }
+
+    @Test
+    void nobodyGoesToTheOtherEndOfTheEarth() {
+        Order far = new Order(1, SHOP, new Point(-46, -165), 1, NOW, NOW, NOW.plus(Duration.ofMinutes(20)));
+        Courier courier = new Courier("bike", 1, Vehicle.BIKE, SHOP, NOW.plus(Duration.ofHours(8)), Route.empty(6));
+        Snapshot snapshot = new Snapshot(NOW, List.of(new OpenOrder(far, true)), List.of(courier));
+        for (Strategy strategy : List.of(new NearestCourier(), new BatchedMatching(), new InsertionSearch())) {
+            assertThat(strategy.plan(snapshot, travel, Budget.of(1, 10)).routes())
+                    .as(strategy.name())
+                    .isEmpty();
+        }
+        Candidate candidate = Candidate.forFirst(snapshot, travel).getFirst();
+        assertThat(candidate.obstacle()).contains(Obstacle.SHIFT_ENDS);
+        assertThat(candidate.cost().riding()).isPositive();
+    }
+
+    @Test
+    void aCourierNearAPoleHoldsUpNobody() {
+        Snapshot snapshot = new Snapshot(
+                NOW,
+                List.of(new OpenOrder(order(1, 1, 90), true)),
+                List.of(courier("penguin", -89, 6, 240), courier("near", 46.049, 6, 240)));
+        for (Strategy strategy : List.of(new NearestCourier(), new BatchedMatching(), new InsertionSearch())) {
+            assertThat(strategy.plan(snapshot, travel, Budget.of(1, 10)).routes())
+                    .extracting(Plan.NewRoute::courierId)
+                    .as(strategy.name())
+                    .containsExactly("near");
+        }
+    }
+
+    @Test
     void anOrderIsRescuedOnlyIfSomebodyElseCanKeepThePromise() {
         Courier behind = courier("behind", 46.10, 6, 240, order(5, 2, 20));
         Snapshot alone = new Snapshot(NOW, List.of(), List.of(behind));
         Snapshot helped = new Snapshot(NOW, List.of(), List.of(behind, courier("near", 46.049, 6, 240)));
         Budget budget = Budget.of(1, 1);
 
-        assertThat(Rescue.find(alone, Set.of(5L), Duration.ofMinutes(2), travel, budget))
+        assertThat(Rescue.find(alone, Set.of(5L), Map.of(), Duration.ofMinutes(2), travel, budget))
                 .isEmpty();
-        assertThat(Rescue.find(helped, Set.of(5L), Duration.ofMinutes(2), travel, budget))
+        assertThat(Rescue.find(helped, Set.of(5L), Map.of(), Duration.ofMinutes(2), travel, budget))
                 .containsExactly(new Rescue.Behind(5, "behind", 3));
-        assertThat(Rescue.find(helped, Set.of(), Duration.ofMinutes(2), travel, budget))
+        assertThat(Rescue.find(helped, Set.of(5L), Map.of(5L, Set.of("near")), Duration.ofMinutes(2), travel, budget))
+                .as("the only one who could help does not want to")
+                .isEmpty();
+        assertThat(Rescue.find(helped, Set.of(), Map.of(), Duration.ofMinutes(2), travel, budget))
                 .as("pinned")
                 .isEmpty();
-        assertThat(Rescue.find(helped, Set.of(5L), Duration.ofHours(2), travel, budget))
+        assertThat(Rescue.find(helped, Set.of(5L), Map.of(), Duration.ofHours(2), travel, budget))
                 .as("not worth the trouble")
                 .isEmpty();
         Courier onBoard = new Courier(
@@ -143,6 +195,7 @@ class CandidateTest {
         assertThat(Rescue.find(
                         new Snapshot(NOW, List.of(), List.of(onBoard, courier("near", 46.049, 6, 240))),
                         Set.of(5L),
+                        Map.of(),
                         Duration.ZERO,
                         travel,
                         budget))

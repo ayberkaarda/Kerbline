@@ -37,7 +37,8 @@ NOT_A_STREET = {"driveway", "parking_aisle", "drive-through", "emergency_access"
 def access(tags):
     """Who may ride here, and in which direction."""
     kind = tags["highway"]
-    everybody = tags.get("access") not in NO
+    # Vehicles are bicycles too.
+    everybody = tags.get("vehicle", tags.get("access")) not in NO
     motor = tags.get("motorcar", tags.get("motor_vehicle", tags.get("vehicle")))
     car = kind in MOTOR and (motor in YES or (motor not in NO and everybody))
     bicycle = tags.get("bicycle")
@@ -55,7 +56,8 @@ def access(tags):
     of_bikes = tags.get("oneway:bicycle")
     if of_bikes is None and any(tags.get("cycleway" + side, "").startswith("opposite") for side in ("", ":left", ":right")):
         of_bikes = "no"
-    bike_there, bike_back = (True, True) if of_bikes == "no" else (there, back)
+    bike_there, bike_back = {
+        "no": (True, True), "yes": (True, False), "-1": (False, True)}.get(of_bikes, (there, back))
     return (car and there) * CAR_THERE | (car and back) * CAR_BACK \
         | (bike and bike_there) * BIKE_THERE | (bike and bike_back) * BIKE_BACK
 

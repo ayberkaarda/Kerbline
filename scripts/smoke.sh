@@ -40,6 +40,8 @@ call GET "/v1/couriers/$run/path" | grep -q 'OpenStreetMap.*"isOnRoads":true'
 echo "ok: the arrival is known"
 token=$(call GET "/v1/orders/$order/tracking" | grep -o '"token":"[^"]*' | cut -d'"' -f4)
 call POST "/v1/orders/$order/picked-up" "{\"courierId\":\"$run\"}" | grep -q '"state":"PICKED_UP"'
+# Where the courier was before the pickup is nobody's business.
+call POST /v1/positions "{\"positions\":[{\"courierId\":\"$run\",\"at\":\"$(at '+1 second')\",\"latitude\":46.0500,\"longitude\":14.5000}]}" > /dev/null
 # The recipient has no key. curl ends with 28, because the stream does not.
 (curl -sN --max-time 5 "$api/v1/tracking/$token/live" || true) | grep -q '"state":"PICKED_UP".*"courier":{"latitude"'
 echo "ok: the recipient sees the courier"

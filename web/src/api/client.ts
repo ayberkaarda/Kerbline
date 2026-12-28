@@ -16,7 +16,10 @@ export type Estimate = Schemas['EstimateView'];
 export type Path = Schemas['PathView'];
 export type Obstacle = NonNullable<Candidate['obstacle']>;
 
-/** The server refused the request, so nothing was changed. `code` is stable, `message` is for people. */
+/**
+ * The server refused the request, so nothing was changed. Only that is a proof. `code` is stable, `message` is for
+ * people.
+ */
 export class Refused extends Error {
   constructor(
     readonly status: number,
@@ -34,12 +37,15 @@ export class AnswerLost extends Error {
   }
 }
 
-/** Sends every request with the key. `onKeyRefused` is called when the server does not accept it any more. */
-export function createApi(key: string, onKeyRefused: () => void, send: typeof fetch = fetch): Api {
+/**
+ * Sends every request with the key, until the session is closed. `onKeyRefused` is called when the server does not
+ * accept it any more.
+ */
+export function createApi(key: string, onKeyRefused: () => void, closed: AbortSignal): Api {
   const api = createClient<paths>({
     baseUrl: window.location.origin,
     // For a connection that died without a word. The server itself gives up earlier.
-    fetch: (request) => send(request, { signal: AbortSignal.timeout(40_000) }),
+    fetch: (request) => fetch(request, { signal: AbortSignal.any([AbortSignal.timeout(40_000), closed]) }),
   });
   api.use({
     onRequest({ request }) {
@@ -88,10 +94,9 @@ export async function answer<T>(call: Promise<Result<T>>): Promise<T> {
   }
   const { response, data, error } = result;
   if (response.ok) return data as T;
-  const refused = refusal(response.status, error);
-  // `busy` is the only failure of the server that promises that nothing was changed.
-  if ((response.status >= 500 && refused.code !== 'busy') || response.status === 408) throw new AnswerLost();
-  throw refused;
+  // The server can also fail after it has stored a change, for example when it reads what it answers.
+  if (response.status >= 500 || response.status === 408) throw new AnswerLost();
+  throw refusal(response.status, error);
 }
 
 export function refusal(status: number, body: unknown): Refused {

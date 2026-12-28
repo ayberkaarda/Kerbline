@@ -30,8 +30,17 @@ export function listenToGestures(stage: HTMLElement, engine: MapEngine): () => v
     }
     fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
   };
+  const up = (event: PointerEvent) => {
+    fingers.delete(event.pointerId);
+    if (fingers.size === 0) stage.toggleAttribute('data-dragging', false);
+  };
   const move = (event: PointerEvent) => {
     if (!fingers.has(event.pointerId)) return;
+    if (event.buttons === 0) {
+      // The button was released outside of the map, where nobody noticed.
+      up(event);
+      return;
+    }
     const before = middle();
     fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
     const now = middle();
@@ -43,10 +52,6 @@ export function listenToGestures(stage: HTMLElement, engine: MapEngine): () => v
     }
     engine.move(now.x - before.x, now.y - before.y);
     if (before.spread > 0 && now.spread > 0) engine.zoom(now.spread / before.spread, inside(now.x, now.y));
-  };
-  const up = (event: PointerEvent) => {
-    fingers.delete(event.pointerId);
-    if (fingers.size === 0) stage.toggleAttribute('data-dragging', false);
   };
   const click = (event: MouseEvent) => {
     if (!dragging) return;

@@ -2,6 +2,7 @@ package dev.kerbline.server.dispatch;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 import dev.kerbline.domain.Route;
 import dev.kerbline.geo.TravelTimes;
@@ -14,8 +15,10 @@ import dev.kerbline.server.City;
 import dev.kerbline.server.Infrastructure;
 import dev.kerbline.server.IntegrationTest;
 import dev.kerbline.server.zones.Leases;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -23,6 +26,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
@@ -53,6 +57,12 @@ class DispatchTest {
 
     @Autowired
     DispatchService dispatch;
+
+    @Autowired
+    PlanningSettings settings;
+
+    @Autowired
+    Infrastructure.TestClock clock;
 
     @Autowired
     JdbcClient jdbc;
@@ -217,6 +227,94 @@ class DispatchTest {
         city.startShift(unseen);
         plan();
         assertThat(city.order(order).text("state")).isEqualTo("PLACED");
+
+        // Seen, but too long ago.
+        city.courier(6, 46.048);
+        clock.forward(Duration.ofSeconds(70));
+        plan();
+        assertThat(city.order(order).text("state")).isEqualTo("PLACED");
+    }
+
+    /** More of them than a round looks at, and all of them more urgent. */
+    @Test
+    void ordersThatNobodyCanBringDoNotKeepOthersOut() {
+        city.courier(6, 46.048);
+        int tooMany = settings.orders() + 20;
+        Infrastructure.superuser().sql("""
+                        insert into delivery_order (reference, pickup_name, pickup_latitude, pickup_longitude,
+                            dropoff_name, dropoff_latitude, dropoff_longitude, size, ready_at, due_from, due_until)
+                        select 'big-' || n, 'Shop', 46.05, 14.5, 'Door', 46.06, 14.5, 50, now(), now(),
+                            now() + interval '1 hour' from generate_series(1, :count) n
+                        """).param("count", tooMany).update();
+        long order = city.place(1);
+        await().until(() -> {
+            plan();
+            return !city.order(order).text("state").equals("PLACED");
+        });
+    }
+
+    @Test
+    void theSameReportAgainLeavesThePlanAsItIs() {
+        String courier = city.courier(6, 46.048);
+        long order = city.place(2);
+        planner.run();
+        long offer = city.offer(courier).path("id").asLong();
+        for (Supplier<Api.Response> report : List.<Supplier<Api.Response>>of(
+                () -> city.answer(offer, "accept", courier),
+                () -> city.report(order, "picked-up", courier),
+                () -> city.report(order, "delivered", courier))) {
+            report.get().expect(200);
+            long version = version(courier);
+            report.get().expect(200);
+            assertThat(version(courier)).isEqualTo(version);
+        }
+    }
+
+    private long version(String courier) {
+        return jdbc.sql("select version from courier where id = :id")
+                .param("id", courier)
+                .query(Long.class)
+                .single();
+    }
+
+    /** These need more than one step, so nobody sees them before the end. */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                // More on board than what fits, although every stop leaves less.
+                """
+                update delivery_order set state = 'PICKED_UP', picked_up_at = now();
+                delete from route_stop where kind = 'PICKUP';
+                update route_stop set seq = 1, load_after = 4 where order_id = (select min(id) from delivery_order);
+                update route_stop set seq = 2, load_after = 0 where order_id = (select max(id) from delivery_order)
+                """,
+                // An order whose courier now has another one.
+                """
+                insert into delivery_order (reference, state, pickup_name, pickup_latitude, pickup_longitude,
+                        dropoff_name, dropoff_latitude, dropoff_longitude, size, ready_at, due_from, due_until)
+                    select 'copy', 'ASSIGNED', pickup_name, pickup_latitude, pickup_longitude, dropoff_name,
+                        dropoff_latitude, dropoff_longitude, size, ready_at, due_from, due_until
+                    from delivery_order order by id limit 1;
+                update route_stop set order_id = (select max(id) from delivery_order)
+                    where order_id = (select min(id) from delivery_order);
+                update assignment set order_id = (select max(id) from delivery_order)
+                    where order_id = (select min(id) from delivery_order)
+                """
+            })
+    void theDatabaseLooksAtEverythingAtTheEnd(String changes) {
+        city.courier(6, 46.048);
+        for (int i = 0; i < 2; i++) {
+            city.place(4);
+            planner.run();
+            city.acceptAll();
+        }
+        try (var connection = Infrastructure.superuserConnection()) {
+            JdbcClient superuser = JdbcClient.create(connection);
+            assertThatThrownBy(() -> new TransactionTemplate(new DataSourceTransactionManager(connection))
+                            .executeWithoutResult(_ -> superuser.sql(changes).update()))
+                    .rootCause()
+                    .hasMessageMatching("(?s).*(on board, and they do not fit|does not fit its assignment).*");
+        }
     }
 
     /** The database refuses these on its own, whoever writes them. */

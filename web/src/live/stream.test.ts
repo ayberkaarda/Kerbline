@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { BoardView } from '../api/client';
+import type { BoardView, Order } from '../api/client';
 import { NOW, order } from '../test/samples';
 import { createLive } from './stream';
 
@@ -95,6 +95,72 @@ describe('the live board', () => {
     await second.say(READY);
     expect(live.state().status.name).toBe('live');
     live.stop();
+  });
+
+  it('does not pass for live while everything is loaded again', async () => {
+    const { response, say } = connection();
+    const loads: ((board: BoardView) => void)[] = [];
+    const live = createLive(
+      () => Promise.resolve(response),
+      () => new Promise((resolve) => loads.push(resolve)),
+    );
+    live.start();
+    await say(READY);
+    expect(live.state().status.name).toBe('starting');
+    loads[0]?.(view(order()));
+    await vi.advanceTimersByTimeAsync(1);
+    expect(live.state()).toMatchObject({ status: { name: 'live' }, loads: 1 });
+
+    const since = Date.now() + live.state().ahead;
+    await say(READY);
+    await vi.advanceTimersByTimeAsync(5_000);
+    await say(':\n\n');
+    expect(live.state().status).toEqual({ name: 'loading', since });
+    expect(live.state().board?.orders.size).toBe(1);
+    loads[1]?.(view());
+    await vi.advanceTimersByTimeAsync(1);
+    expect(live.state()).toMatchObject({ status: { name: 'live' }, loads: 2 });
+    expect(live.state().board?.orders.size).toBe(0);
+    live.stop();
+  });
+
+  describe('takes over the answer to a request', () => {
+    const start = async () => {
+      const { response, say } = connection();
+      const live = createLive(
+        () => Promise.resolve(response),
+        () => Promise.resolve(view(order({ state: 'OFFERED' }))),
+      );
+      live.start();
+      await say(READY);
+      let give: (answer: Order) => void = () => undefined;
+      const asked = live.ask(4128, () => new Promise((resolve) => (give = resolve)));
+      return { live, say, asked, give };
+    };
+
+    it('if it is the first to tell', async () => {
+      const { live, asked, give } = await start();
+      give(order({ state: 'ASSIGNED' }));
+      await asked;
+      expect(live.state().board?.orders.get(4128)?.state).toBe('ASSIGNED');
+      live.stop();
+    });
+    it('but not if the stream knows something newer', async () => {
+      const { live, say, asked, give } = await start();
+      await say(changes(order({ state: 'PICKED_UP' })));
+      give(order({ state: 'ASSIGNED' }));
+      expect((await asked).state).toBe('ASSIGNED');
+      expect(live.state().board?.orders.get(4128)?.state).toBe('PICKED_UP');
+      live.stop();
+    });
+    it('and does not bring back an order that is over', async () => {
+      const { live, say, asked, give } = await start();
+      await say(changes(order({ state: 'CANCELLED' })));
+      give(order({ state: 'ASSIGNED' }));
+      await asked;
+      expect(live.state().board?.orders.has(4128)).toBe(false);
+      live.stop();
+    });
   });
 
   it('notices a connection that died without a word', async () => {

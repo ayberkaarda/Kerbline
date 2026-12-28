@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { expectAccessible, expectNoSidewaysScroll, isPhone, open, review, show, test } from './console';
+import { expectAccessible, expectNoSidewaysScroll, isPhone, open, review, row, show, test } from './console';
 import type { World } from './world';
 
 interface City {
@@ -21,7 +21,7 @@ const screens: Record<string, (page: Page, city: City) => Promise<void>> = {
   'live operations': async (page, { waiting }) => {
     await open(page);
     await show(page, 'No courier');
-    await expect(page.getByRole('link', { name: new RegExp(`#${waiting}`) })).toBeVisible();
+    await expect(row(page, waiting)).toBeVisible();
   },
   'orders at risk': async (page) => {
     await open(page, '/?courier=E-06');

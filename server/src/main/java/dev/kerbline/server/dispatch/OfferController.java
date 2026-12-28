@@ -1,5 +1,6 @@
 package dev.kerbline.server.dispatch;
 
+import dev.kerbline.server.dispatch.RouteStore.Ending;
 import dev.kerbline.server.web.ApiException;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.validation.Valid;
@@ -42,11 +43,13 @@ class OfferController {
 
     private final DispatchService dispatch;
     private final OfferStore offers;
+    private final Releases releases;
     private final MeterRegistry metrics;
 
-    OfferController(DispatchService dispatch, OfferStore offers, MeterRegistry metrics) {
+    OfferController(DispatchService dispatch, OfferStore offers, Releases releases, MeterRegistry metrics) {
         this.dispatch = dispatch;
         this.offers = offers;
+        this.releases = releases;
         this.metrics = metrics;
         // A rate needs to see the counter before it grows.
         for (OfferStore.Answer answer : List.of(OfferStore.Answer.ACCEPTED, OfferStore.Answer.REJECTED)) {
@@ -71,7 +74,9 @@ class OfferController {
     /** The courier is not asked for these orders again for a while. */
     @PostMapping("/reject")
     OfferView reject(@PathVariable long id, @Valid @RequestBody RejectRequest request) {
-        count(dispatch.reject(id, request.courierId(), request.note()), OfferStore.Answer.REJECTED);
+        List<Long> orders = dispatch.reject(id, request.courierId(), request.note());
+        count(!orders.isEmpty(), OfferStore.Answer.REJECTED);
+        releases.count(Ending.REJECTED, orders.size());
         return offer(id);
     }
 

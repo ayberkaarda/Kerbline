@@ -85,8 +85,7 @@ class DispatchService {
      */
     @Transactional
     List<Long> offer(Plan.NewRoute plan, String madeBy, Map<Long, String> candidates, Leases.Held held) {
-        Instant now = clock.instant();
-        if (couriers.change(plan.courierId(), plan.version(), now).isEmpty()) {
+        if (couriers.change(plan.courierId(), plan.version(), clock.instant()).isEmpty()) {
             return List.of();
         }
         Set<Long> kept = leases.keep(plan.orders(), held);
@@ -100,11 +99,10 @@ class DispatchService {
             }
         }
         if (offered.isEmpty()) {
-            // Not even the version of the courier has changed.
-            TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+            nothingHasChanged();
             return List.of();
         }
-        long offer = offers.add(plan.courierId(), now.plus(settings.timeout()));
+        long offer = offers.add(plan.courierId(), settings.timeout());
         for (long order : offered) {
             routes.assign(order, plan.courierId(), madeBy, offer, false, candidates.get(order));
         }
@@ -121,6 +119,7 @@ class DispatchService {
     boolean accept(long id, String courier) {
         OfferRow offer = answerable(id, courier, Answer.ACCEPTED);
         if (offer.answer() == Answer.ACCEPTED) {
+            nothingHasChanged();
             return false;
         }
         offer.orders().forEach(order -> move(order, OrderState.OFFERED, OrderState.ASSIGNED));
@@ -131,17 +130,18 @@ class DispatchService {
     /**
      * The courier takes none of them. They go to somebody else.
      *
-     * @return whether this is the first answer
+     * @return the orders that came back, or none if this is not the first answer
      */
     @Transactional
-    boolean reject(long id, String courier, @Nullable String note) {
+    List<Long> reject(long id, String courier, @Nullable String note) {
         OfferRow offer = answerable(id, courier, Answer.REJECTED);
         if (offer.answer() != null) {
-            return false;
+            nothingHasChanged();
+            return List.of();
         }
         takeBack(couriers.find(courier).orElseThrow(), offer.orders(), Ending.REJECTED, note);
         offers.close(id, Answer.REJECTED);
-        return true;
+        return offer.orders();
     }
 
     /** Locks the courier and finds the offer, open or with the same answer already. */
@@ -150,8 +150,7 @@ class DispatchService {
         OfferRow offer = offers.find(id)
                 .filter(found -> found.courierId().equals(courier))
                 .orElseThrow(() -> ApiException.notFound("offer", id));
-        boolean isOver = offer.answer() == null && !offer.expiresAt().isAfter(clock.instant());
-        if (isOver || (offer.answer() != null && offer.answer() != answer)) {
+        if (offer.isOver() || (offer.answer() != null && offer.answer() != answer)) {
             throw new ApiException(
                     HttpStatus.CONFLICT,
                     "offer_closed",
@@ -171,8 +170,12 @@ class DispatchService {
                             takeBack(row, offer.orders(), Ending.EXPIRED, null);
                             offers.close(offer.id(), Answer.EXPIRED);
                         },
-                        () -> TransactionAspectSupport.currentTransactionStatus()
-                                .setRollbackOnly());
+                        DispatchService::nothingHasChanged);
+    }
+
+    /** Not even the version of the courier, so a plan or a dispatcher who knows the present one is still right. */
+    private static void nothingHasChanged() {
+        TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
     }
 
     /**
@@ -185,7 +188,7 @@ class DispatchService {
     boolean release(String courier, long version, Collection<Long> given, Ending ending) {
         CourierRow row = couriers.change(courier).orElseThrow();
         if (row.version() != version + 1) {
-            TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+            nothingHasChanged();
             return false;
         }
         takeBack(row, given, ending, null);
@@ -219,6 +222,7 @@ class DispatchService {
     void pickedUp(long order, String courier) {
         CourierRow row = courier(couriers.change(courier), courier);
         if (state(order, courier) == OrderState.PICKED_UP) {
+            nothingHasChanged();
             return;
         }
         Route after;
@@ -240,6 +244,7 @@ class DispatchService {
     boolean delivered(long order, String courier) {
         CourierRow row = courier(couriers.change(courier), courier);
         if (state(order, courier) == OrderState.DELIVERED) {
+            nothingHasChanged();
             return false;
         }
         Route after = routes.of(row).without(order);
@@ -303,7 +308,7 @@ class DispatchService {
         }
         OrderState state = orders.lock(order).orElseThrow(() -> ApiException.notFound("order", order));
         if (!Objects.equals(from, routes.courierOf(order).orElse(null))) {
-            TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+            nothingHasChanged();
             return null;
         }
         return new Held(state, from == null ? null : rows.get(from), to == null ? null : rows.get(to));
@@ -376,14 +381,16 @@ class DispatchService {
     /**
      * A dispatcher takes an order away from its courier.
      *
+     * @param seen who had it when the dispatcher looked. If that is somebody else now, nothing happens
      * @return false if somebody else got the order in this moment
      */
     @Transactional
-    boolean unassign(long order, String reason, String madeBy) {
+    boolean unassign(long order, @Nullable String seen, String reason, String madeBy) {
         Held held = hold(order, null);
         if (held == null) {
             return false;
         }
+        stillWith(seen, order, held);
         if (held.from() == null || held.state() == OrderState.PICKED_UP) {
             throw refused(order, held.state(), OrderState.PLACED);
         }
@@ -396,14 +403,16 @@ class DispatchService {
     /**
      * A dispatcher decides that an order stays with its courier, or that it need not any more.
      *
+     * @param seen who had it when the dispatcher looked. If that is somebody else now, nothing happens
      * @return false if somebody else got the order in this moment
      */
     @Transactional
-    boolean pin(long order, boolean pinned, String reason, String madeBy) {
+    boolean pin(long order, @Nullable String seen, boolean pinned, String reason, String madeBy) {
         Held held = hold(order, null);
         if (held == null) {
             return false;
         }
+        stillWith(seen, order, held);
         if (held.state() != OrderState.ASSIGNED || held.from() == null) {
             throw new ApiException(
                     HttpStatus.CONFLICT, "wrong_state", "Order %d is %s.".formatted(order, held.state()));
@@ -413,15 +422,28 @@ class DispatchService {
         return true;
     }
 
+    private static void stillWith(@Nullable String seen, long order, Held held) {
+        if (seen != null && held.from() != null && !seen.equals(held.from().id())) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "changed",
+                    "Courier %s does not have order %d any more.".formatted(seen, order));
+        }
+    }
+
     @Transactional
     void startShift(String courier, Instant endsAt) {
         courier(couriers.change(courier), courier);
         couriers.setShift(courier, endsAt);
     }
 
-    /** What the courier has not fetched yet goes back to the ones without a courier. */
+    /**
+     * What the courier has not fetched yet goes back to the ones without a courier.
+     *
+     * @return those orders
+     */
     @Transactional
-    void endShift(String courier) {
+    List<Long> endShift(String courier) {
         CourierRow row = courier(couriers.change(courier), courier);
         List<Stop> stops = routes.of(row).stops();
         List<Long> waiting = stops.stream()
@@ -437,6 +459,7 @@ class DispatchService {
         takeBack(row, waiting, Ending.SHIFT_ENDED, null);
         offers.closeIfEmpty(courier);
         couriers.setShift(courier, null);
+        return waiting;
     }
 
     private static CourierRow courier(Optional<CourierRow> row, String id) {

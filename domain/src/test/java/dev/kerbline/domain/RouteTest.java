@@ -45,6 +45,9 @@ class RouteTest {
         assertThatThrownBy(() -> new Route(6, List.of(Stop.dropoff(one), Stop.pickup(one))))
                 .hasMessageContaining("before it is picked up");
         assertThatThrownBy(() -> Route.empty(6).with(one).with(one)).isInstanceOf(Route.ImpossibleRoute.class);
+        // With other sizes at both ends nobody could say what is on board.
+        assertThatThrownBy(() -> new Route(4, List.of(Stop.pickup(order(1, 6)), Stop.dropoff(order(1, 1)))))
+                .hasMessageContaining("another one");
     }
 
     /** Compares with riding the route and looking into the bag at every stop. */

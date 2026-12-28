@@ -57,7 +57,7 @@ class KeyController {
         return new Keys(service.list());
     }
 
-    /** Takes effect with the next request. */
+    /** Takes effect with the next request, and ends open streams a few seconds later. */
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void revoke(@PathVariable String id) {

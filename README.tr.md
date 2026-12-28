@@ -27,7 +27,7 @@
 - **Bir örnek ölür, hiçbir sipariş takılmaz.** Örnekler şehri süreli kiralarla paylaşır. On iki denemede, ölen örneğin bölgesindeki sipariş ortanca 10,6 saniyede, en kötü 22,4 saniyede teklif aldı ([ADR-0014](docs/adr/0014-zones-and-leases.md)).
 - **Kendi kurye dizinimiz.** Hareket halindeki 10.000 kurye arasından en yakın 10'u 23 mikrosaniyede bulur. PostGIS ile karşılaştırması da var ([ADR-0006](docs/adr/0006-an-index-of-our-own.md)).
 - **Gerçek sokaklar.** Yol süreleri, programla birlikte gelen Ljubljana yol ağından hesaplanır ([ADR-0007](docs/adr/0007-travel-times-on-streets.md)).
-- **Aynı on günde üç strateji.** Bütün rotayı planlamak siparişlerin %92,7'sini, en yakın kuryeyi seçmek %88,4'ünü zamanında yetiştirdi. Küçük örnekler kesin en iyi çözümle de karşılaştırıldı ([docs/strategies.md](docs/strategies.md)).
+- **Aynı on günde üç strateji.** Bütün rotayı planlamak siparişlerin %94,5'ini, en yakın kuryeyi seçmek %89,3'ünü zamanında yetiştirdi. Küçük örnekler kesin en iyi çözümle de karşılaştırıldı ([docs/strategies.md](docs/strategies.md)).
 - **Telefonlara güvenilmez.** Geç, iki kez ya da yanlış sırayla gelen veya şehrin öbür ucunu gösteren konumlar ayıklanır ([ADR-0004](docs/adr/0004-where-couriers-are.md)).
 
 ## Demo
@@ -231,8 +231,8 @@ Günde 300 sipariş ve 30 kuryeyle simüle on günde stratejiler:
 
 | Strateji | Zamanında | Sipariş başına kilometre |
 |---|---:|---:|
-| En yakın kurye | %88,4 | 4,52 |
-| Toplu eşleştirme (varsayılan) | %92,7 | 3,53 |
+| En yakın kurye | %89,3 | 4,47 |
+| Toplu eşleştirme (varsayılan) | %94,5 | 3,50 |
 | Yerel aramalı ekleme | %93,3 | 3,51 |
 
 Bu günler uydurmadır. Stratejileri birbiriyle karşılaştırır, gerçek bir şehirde ne olacağını söylemez: [docs/strategies.md](docs/strategies.md).
@@ -264,6 +264,7 @@ Her pull request şu işlerden geçmek zorundadır:
 
 - `docker-compose.yml` içindeki anahtarlar ve parolalar örnektir. Başka yerde kullanmayın.
 - Demo yığınının konsolu örnek anahtarı herkese verir. Bunu kapatmak için `KERBLINE_SAMPLE_KEY` değerini boş bırakın.
+- Mağaza anahtarı bütün mağazaların siparişlerinde geçerlidir. Tek bir mağazaya değil, işletmecinin sistemine aittir.
 - Konumlar kişisel veridir. Ham okumalar bir gün sonra silinir, alıcı kuryeyi yalnızca kendi siparişi yoldayken görür.
 - Servis, tabloları değiştiremeyen bir veritabanı rolüyle çalışır. Geçişleri ayrı bir süreç, ayrı bir rolle uygular.
 - Compose portları yalnızca yerel adreste açar. Sağlık ve ölçüm uçları dışarı açılmayan ayrı bir porttadır. Anahtarlar bir başlıkta taşındığı için servisin önüne TLS koyun.

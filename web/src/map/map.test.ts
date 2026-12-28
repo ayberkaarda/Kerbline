@@ -43,6 +43,14 @@ describe('the view', () => {
     expect(to.y).toBeLessThanOrEqual(size.height - 60 + 0.01);
   });
 
+  it('shows both ends of the city, however wide the map is', () => {
+    const wide = { width: 1_900, height: 420 };
+    const box = { left: 4_000, top: 100, right: 4_100, bottom: 7_900 };
+    const view = fit(box, wide, { top: 0, right: 0, bottom: 0, left: 0 }, city);
+    expect(toScreen(view, wide, { x: box.left, y: box.top }).y).toBeGreaterThanOrEqual(0);
+    expect(toScreen(view, wide, { x: box.right, y: box.bottom }).y).toBeLessThanOrEqual(wide.height);
+  });
+
   it('never leaves the city', () => {
     const far = within({ x: 90_000, y: -5_000, scale: 0.5 }, size, city);
     expect(far.x + size.width / 2 / far.scale).toBeCloseTo(city.right);

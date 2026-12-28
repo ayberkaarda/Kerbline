@@ -1,5 +1,7 @@
 import {
   createContext,
+  type FocusEvent,
+  type KeyboardEvent,
   type ReactNode,
   useContext,
   useEffect,
@@ -52,6 +54,31 @@ export function useCloser(than: number): boolean {
   );
 }
 
+const STEPS: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
+
+/**
+ * For a group of things on the map: the arrow keys go from one to the next. The things have the attribute `data-step`
+ * and stand in the order of their places. Only one of them should be reached with the Tab key.
+ */
+export function useArrows(places: Place[]) {
+  const engine = useEngine();
+  const ref = useRef<HTMLDivElement>(null);
+  const onKeyDown = (event: KeyboardEvent) => {
+    const step = STEPS[event.key];
+    const all = [...(ref.current?.querySelectorAll<HTMLElement>('[data-step]') ?? [])];
+    const from = all.indexOf(event.target as HTMLElement);
+    if (step === undefined || from < 0) return;
+    event.preventDefault();
+    all[(from + step + all.length) % all.length]?.focus({ preventScroll: true });
+  };
+  // However somebody gets there with the keyboard, it is on the screen then. A mouse is there already.
+  const onFocus = ({ target, currentTarget }: FocusEvent<HTMLElement>) => {
+    const place = places[[...currentTarget.querySelectorAll('[data-step]')].indexOf(target)];
+    if (place && target.matches(':focus-visible')) engine.reveal(engine.city.project(place));
+  };
+  return { ref, onKeyDown, onFocus };
+}
+
 interface Props {
   /** What the map shows, for people who cannot see it. */
   label: string;
@@ -95,8 +122,11 @@ export function CityMap({ label, show, padding, showKey, className = '', corner,
     };
   }, []);
 
+  const showAll = (on: MapEngine, glide = false) => {
+    if (show.length > 0) on.show(show.map(on.city.project), padding, glide);
+  };
   useLayoutEffect(() => {
-    if (engine && show.length > 0) engine.show(show.map(engine.city.project), padding);
+    if (engine) showAll(engine);
     // Only a new key moves the map. Otherwise it would follow every courier.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [engine, showKey]);
@@ -148,7 +178,8 @@ export function CityMap({ label, show, padding, showKey, className = '', corner,
             aria-label="Show everything"
             title="Show everything"
             onClick={() => {
-              engine.reshow();
+              // Not what there was at the beginning, but what there is now.
+              showAll(engine, true);
             }}
           >
             <svg aria-hidden="true" viewBox="0 0 16 16" width="16" height="16">

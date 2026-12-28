@@ -16,8 +16,10 @@ import dev.kerbline.server.zones.Leases.Held;
 import dev.kerbline.server.zones.TestLeases;
 import dev.kerbline.server.zones.Zone;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -97,18 +99,29 @@ class ZoneTest {
         // The new ones get something as soon as the first one has given it back.
         assertThat(second.renew().zones()).isEmpty();
         assertThat(third.renew().zones()).isEmpty();
-        assertThat(first.renew().zones()).hasSize(3);
-        assertThat(second.renew().zones()).hasSize(3);
-        assertThat(third.renew().zones()).hasSize(1);
+        List<Leases> all = List.of(first, second, third);
+        for (int i = 0; i < 3; i++) {
+            all.forEach(Leases::renew);
+        }
+        List<Held> before = all.stream().map(Leases::renew).toList();
+        assertThat(before).extracting(held -> held.zones().size()).containsExactlyInAnyOrder(3, 2, 2);
         // And then nothing moves any more.
-        Held before = first.renew();
-        second.renew();
-        third.renew();
-        assertThat(first.renew()).isEqualTo(before);
+        assertThat(all).extracting(Leases::renew).isEqualTo(before);
 
         second.leave();
-        assertThat(third.renew().zones()).hasSize(4);
+        List.of(first, third, first).forEach(Leases::renew);
+        assertThat(first.renew().zones().size() + third.renew().zones().size()).isEqualTo(7);
         assertThat(second.renew().zones()).as("who has left does not come back").isEmpty();
+    }
+
+    @Test
+    void nobodyHasNothingToDoWhileOthersHaveTwo() {
+        zones(6);
+        List<Leases> all = Stream.generate(instances::another).limit(4).toList();
+        for (int i = 0; i < 3; i++) {
+            all.forEach(Leases::renew);
+        }
+        assertThat(all).extracting(one -> one.renew().zones().size()).containsExactlyInAnyOrder(2, 2, 1, 1);
     }
 
     @Test
@@ -128,21 +141,28 @@ class ZoneTest {
     void whoWasTakenForDeadCannotStoreAPlan() {
         String courier = city.courier(6, 46.049);
         long order = city.place(2);
-        Held had = instances.another().renew();
+        Leases first = instances.another();
+        Held had = first.renew();
         var snapshot = snapshots.read(had.zones());
         var plan = new NearestCourier()
                 .plan(snapshot, new StraightLine(), Budget.of(1, 1))
                 .routes()
                 .getFirst();
         die(had);
-        instances.another().renew();
+        assertThat(dispatch.offer(plan, "test", Map.of(), had))
+                .as("nobody has taken the zone yet, but the plan is old")
+                .isEmpty();
+        Leases second = instances.another();
+        second.renew();
         assertThat(dispatch.offer(plan, "test", Map.of(), had)).isEmpty();
         assertThat(city.order(order).text("state")).isEqualTo("PLACED");
 
-        Leases third = instances.another();
-        database.sql("update zone set held_until = clock_timestamp()").update();
-        database.sql("delete from instance").update();
-        assertThat(dispatch.offer(plan, "test", Map.of(), third.renew())).containsExactly(order);
+        // It gets the zone back, and the plan of before is still one of before.
+        second.leave();
+        Held again = first.renew();
+        assertThat(again.zones()).isEqualTo(had.zones());
+        assertThat(dispatch.offer(plan, "test", Map.of(), had)).isEmpty();
+        assertThat(dispatch.offer(plan, "test", Map.of(), again)).containsExactly(order);
         assertThat(city.offer(courier).isNull()).isFalse();
     }
 

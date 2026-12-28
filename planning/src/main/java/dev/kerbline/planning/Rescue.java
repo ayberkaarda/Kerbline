@@ -26,10 +26,16 @@ public final class Rescue {
      *
      * @param snapshot with the couriers and their routes. Its open orders do not matter
      * @param movable orders that may leave their courier
+     * @param refusals couriers who would not get an order, for example because they have just rejected it
      * @param tolerance less than so much too late is not worth the trouble
      */
     public static List<Behind> find(
-            Snapshot snapshot, Set<Long> movable, Duration tolerance, TravelTimes travel, Budget budget) {
+            Snapshot snapshot,
+            Set<Long> movable,
+            Map<Long, Set<String>> refusals,
+            Duration tolerance,
+            TravelTimes travel,
+            Budget budget) {
         Map<Long, Behind> behind = new HashMap<>();
         List<OpenOrder> open = new ArrayList<>();
         List<Courier> couriers = new ArrayList<>();
@@ -38,7 +44,9 @@ public final class Rescue {
             for (Order order : late(courier, snapshot, tolerance, travel)) {
                 if (movable.contains(order.id())) {
                     behind.put(order.id(), new Behind(order.id(), courier.id(), courier.version()));
-                    open.add(new OpenOrder(order, false, Set.of(courier.id())));
+                    Set<String> notFor = new HashSet<>(refusals.getOrDefault(order.id(), Set.of()));
+                    notFor.add(courier.id());
+                    open.add(new OpenOrder(order, false, notFor));
                     without = new Courier(
                             without.id(),
                             without.version(),

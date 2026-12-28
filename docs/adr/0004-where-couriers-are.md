@@ -31,5 +31,6 @@ Every phone sends its place every few seconds. The network delays, repeats and s
 
 ## Consequences
 
+- When another instance takes over some couriers, one that hangs can overwrite a place in Redis with an older one. The next reading a few seconds later puts that right.
 - Without Redis no new place arrives, and after 60 s nobody is planned with. The readings wait in Kafka.
 - Kafka deletes whole segments of up to an hour, so a reading can stay for up to an hour longer than the setting says.

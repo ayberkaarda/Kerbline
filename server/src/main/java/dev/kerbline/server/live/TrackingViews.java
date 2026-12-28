@@ -54,6 +54,8 @@ class TrackingViews {
                 order.state() == OrderState.PICKED_UP
                         ? whereabouts
                                 .lastOf(Objects.requireNonNull(order.courierId()))
+                                // Where the courier was before is the way to somebody else.
+                                .filter(seen -> !seen.at().isBefore(Objects.requireNonNull(order.pickedUpAt())))
                                 .map(seen -> new PlaceView(
                                         seen.place().latitude(), seen.place().longitude(), seen.at()))
                                 .orElse(null)

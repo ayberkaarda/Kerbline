@@ -13,6 +13,7 @@ export const test = base.extend<object, { world: World }>({
       await world.couriers();
       await use(world);
       world.stop();
+      await world.revokeKeys();
       await world.clear();
     },
     { scope: 'worker' },
@@ -43,6 +44,10 @@ export async function show(page: Page, list: 'No courier' | 'At risk' | 'Courier
       .click();
   }
 }
+
+/** An order in a list. Its sign on the map leads to it too. */
+export const row = (page: Page, id: number) =>
+  page.getByRole('listitem').getByRole('link', { name: new RegExp(`#${id}`) });
 
 /** A tap that comes this soon after the last step does not count. */
 export const DOUBLE_TAP = 650;

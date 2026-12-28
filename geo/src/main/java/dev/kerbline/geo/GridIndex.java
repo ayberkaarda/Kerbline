@@ -21,6 +21,9 @@ public final class GridIndex<K extends Comparable<K>> {
 
     private record Cell(int row, int column) {}
 
+    /** Nearer to a pole, a cell would go around half of the earth. */
+    private static final double NEAR_A_POLE = 85;
+
     private static final double METERS_PER_DEGREE = new Point(0, 0).metersTo(new Point(1, 0));
 
     private final double cellLatitude;
@@ -35,11 +38,11 @@ public final class GridIndex<K extends Comparable<K>> {
      * @param latitude where cells are as wide as they are high. Answers are right everywhere, but found faster there
      */
     public GridIndex(double cellMeters, double latitude) {
-        if (!(cellMeters >= 1) || !(Math.abs(latitude) <= 85)) {
+        if (!(cellMeters >= 1) || !(Math.abs(latitude) <= 90)) {
             throw new IllegalArgumentException("No grid of %s m at %s degrees".formatted(cellMeters, latitude));
         }
         this.cellLatitude = cellMeters / METERS_PER_DEGREE;
-        this.cellLongitude = cellLatitude / Math.cos(Math.toRadians(latitude));
+        this.cellLongitude = cellLatitude / Math.cos(Math.toRadians(Math.min(Math.abs(latitude), NEAR_A_POLE)));
     }
 
     public int size() {

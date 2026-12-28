@@ -1,14 +1,6 @@
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import {
-  answer,
-  AnswerLost,
-  type Candidate,
-  type Courier,
-  type Order,
-  reason as why,
-  Refused,
-} from '../api/client';
+import { answer, type Candidate, type Courier, type Order, reason as why, Refused } from '../api/client';
 import { useCandidates } from '../api/queries';
 import { useConsole } from '../app/console';
 import { Dialog } from '../ui/Dialog';
@@ -26,8 +18,17 @@ import {
   options,
   question,
   warning,
+  whereabouts,
 } from './override';
 import './OverrideDialog.css';
+
+/** What somebody has read before they confirm it. It stays as it was, whatever the stream says meanwhile. */
+interface Reviewed {
+  decision: Decision;
+  order: Order;
+  holder: Candidate | undefined;
+  arrivesNow: string | null;
+}
 
 interface Props {
   order: Order;
@@ -41,68 +42,94 @@ interface Props {
 /** Changes who has an order. First what and why, then what it means, and only then it happens. */
 export function OverrideDialog({ order, courier, news, couriers, onClose }: Props) {
   const { api, live } = useConsole();
+  const queries = useQueryClient();
   const candidates = useCandidates(order.id, news, true);
   const all = candidates.data?.items ?? [];
-  const { open, closed } = options(all, order.courierId);
+  const { open, closed } = options(all, order, couriers);
   const possible = acts(order);
 
   const [act, setAct] = useState<Act>('move');
   const [wanted, setWanted] = useState<string | null>(null);
   const [text, setText] = useState('');
-  const [decision, setDecision] = useState<Decision | null>(null);
+  const [reviewed, setReviewed] = useState<Reviewed | null>(null);
   const title = useRef<HTMLHeadingElement>(null);
 
   const doing = possible.includes(act) ? act : 'move';
-  const to = open.find(({ courierId }) => courierId === wanted) ?? open[0];
+  // Nobody is sent into the dark unless somebody says so.
+  const best = open.find(({ obstacle }) => obstacle !== 'SIGNAL_LOST');
+  const to = open.find(({ courierId }) => courierId === wanted) ?? best;
   const holder = all.find(({ courierId }) => courierId === order.courierId);
   const drop = courier?.stops.find(({ kind, orderId }) => kind === 'DROPOFF' && orderId === order.id);
   const arrivesNow = drop?.beginsAt ?? holder?.deliveryAt ?? null;
   const written = text.trim();
 
+  // An offer cannot be pinned. The courier gets the order instead, and for that their version has to be known.
+  const needed = doing === 'move' ? to : doing === 'pin' && order.state === 'OFFERED' ? holder : null;
+
+  const send = ({ decision, order: seen, holder: had }: Reviewed): Promise<Order> => {
+    const params = { path: { id: seen.id } };
+    const body = { reason: written, ...(seen.courierId === null ? {} : { courierId: seen.courierId }) };
+    const assign = ({ courierId, version }: Candidate, more: { pin?: true } = {}) =>
+      answer(
+        api.POST('/v1/orders/{id}/assign', {
+          params,
+          body: { reason: written, courierId, version, ...more },
+        }),
+      );
+    switch (decision.act) {
+      case 'move':
+        return assign(decision.to);
+      case 'pin':
+        return seen.state === 'OFFERED' && had
+          ? assign(had, { pin: true })
+          : answer(api.POST('/v1/orders/{id}/pin', { params, body }));
+      case 'unpin':
+        return answer(api.POST('/v1/orders/{id}/unpin', { params, body }));
+      case 'drop':
+        return answer(api.POST('/v1/orders/{id}/unassign', { params, body }));
+    }
+  };
   const save = useMutation({
-    mutationFn: (decided: Decision) => {
-      const params = { path: { id: order.id } };
-      const body = { reason: written };
-      switch (decided.act) {
-        case 'move':
-          return answer(
-            api.POST('/v1/orders/{id}/assign', {
-              params,
-              body: { ...body, courierId: decided.to.courierId, version: decided.to.version },
-            }),
-          );
-        case 'pin':
-          // An offer cannot be pinned. The courier gets the order instead, and that is pinned.
-          return order.state === 'OFFERED' && order.courierId !== null
-            ? answer(
-                api.POST('/v1/orders/{id}/assign', {
-                  params,
-                  body: { ...body, courierId: order.courierId, pin: true },
-                }),
-              )
-            : answer(api.POST('/v1/orders/{id}/pin', { params, body }));
-        case 'unpin':
-          return answer(api.POST('/v1/orders/{id}/unpin', { params, body }));
-        case 'drop':
-          return answer(api.POST('/v1/orders/{id}/unassign', { params, body }));
-      }
+    mutationFn: async (what: Reviewed) => {
+      // Somebody else has it by now, and nobody has read what this would mean for them.
+      if (order.courierId !== what.order.courierId) throw new Refused(409, 'wrong_state', '');
+      return live.ask(order.id, () => send(what));
     },
-    onSuccess: (changed) => {
-      live.put(changed);
+    onSuccess: () => {
       onClose(true);
     },
+    onError: (error) => {
+      if (!(error instanceof Refused)) look.mutate();
+    },
   });
+  /** Nobody should decide again before they have seen what became of the first time. */
+  const look = useMutation({
+    mutationFn: async () => {
+      await live.ask(order.id, () =>
+        answer(api.GET('/v1/orders/{id}', { params: { path: { id: order.id } } })),
+      );
+      await queries.invalidateQueries({ queryKey: ['order', order.id] });
+    },
+    retry: 2,
+    retryDelay: 1_000,
+  });
+  const again = () => {
+    void candidates.refetch();
+    setReviewed(null);
+    save.reset();
+  };
 
   // Each step is something new to read, so it begins at its heading.
-  const step = save.isError ? 'failed' : decision ? 'confirm' : 'choose';
+  const step = save.isError ? 'failed' : reviewed ? 'confirm' : 'choose';
   useEffect(() => {
     title.current?.focus({ preventScroll: true });
   }, [step]);
 
   const review = () => {
-    if (written === '') return;
-    if (doing !== 'move') setDecision({ act: doing, to: null });
-    else if (to) setDecision({ act: 'move', to });
+    if (written === '' || needed === undefined) return;
+    const seen = { order, holder, arrivesNow };
+    if (doing !== 'move') setReviewed({ ...seen, decision: { act: doing, to: null } });
+    else if (to) setReviewed({ ...seen, decision: { act: 'move', to } });
   };
   const close = () => {
     onClose(false);
@@ -188,8 +215,12 @@ export function OverrideDialog({ order, courier, news, couriers, onClose }: Prop
             <p className="override-hint muted" id="override-hint">
               {written === ''
                 ? 'Write a reason first.'
-                : doing === 'move' && !to
-                  ? 'Nobody can be chosen.'
+                : needed === undefined
+                  ? doing === 'move'
+                    ? open.length > 0
+                      ? 'Choose a courier first.'
+                      : 'Nobody can be chosen.'
+                    : 'The couriers are not compared yet.'
                   : ''}
             </p>
             <button type="button" className="button" onClick={close}>
@@ -199,7 +230,7 @@ export function OverrideDialog({ order, courier, news, couriers, onClose }: Prop
               type="submit"
               className="button dark"
               aria-describedby="override-hint"
-              disabled={written === '' || (doing === 'move' && !to)}
+              disabled={written === '' || needed === undefined}
             >
               Review
             </button>
@@ -207,36 +238,41 @@ export function OverrideDialog({ order, courier, news, couriers, onClose }: Prop
         </form>
       )}
 
-      {step === 'confirm' && decision && (
+      {step === 'confirm' && reviewed && (
         <Confirm
-          decision={decision}
-          order={order}
-          holder={holder}
-          arrivesNow={arrivesNow}
+          {...reviewed}
           text={written}
           busy={save.isPending}
           title={title}
           onBack={() => {
-            setDecision(null);
+            setReviewed(null);
           }}
           onSave={() => {
-            save.mutate(decision);
+            save.mutate(reviewed);
           }}
         />
       )}
 
-      {step === 'failed' && decision && (
-        <Failed
-          error={save.error}
-          decision={decision}
+      {step === 'failed' && !(save.error instanceof Refused) && (
+        <Unknown
           order={order}
+          look={look.status}
           title={title}
           onClose={close}
-          onAgain={() => {
-            void candidates.refetch();
-            setDecision(null);
-            save.reset();
+          onLook={() => {
+            look.mutate();
           }}
+          onAgain={again}
+        />
+      )}
+      {save.error instanceof Refused && reviewed && (
+        <Failed
+          refused={save.error}
+          decision={reviewed.decision}
+          order={reviewed.order}
+          title={title}
+          onClose={close}
+          onAgain={again}
         />
       )}
     </Dialog>
@@ -303,11 +339,7 @@ function Couriers({ order, open, closed, couriers, chosen, onChoose, state }: Co
 
 const DOUBLE_TAP = 600;
 
-interface ConfirmProps {
-  decision: Decision;
-  order: Order;
-  holder: Candidate | undefined;
-  arrivesNow: string | null;
+interface ConfirmProps extends Reviewed {
   text: string;
   busy: boolean;
   title: React.RefObject<HTMLHeadingElement | null>;
@@ -318,12 +350,14 @@ interface ConfirmProps {
 function Confirm({ decision, order, holder, arrivesNow, text, busy, title, onBack, onSave }: ConfirmProps) {
   // On a phone this button is where the one before was, so the second half of a double tap must not count.
   const since = useRef(Infinity);
+  // A second click can come before the page shows that the first one has counted.
+  const sent = useRef(false);
   useEffect(() => {
     since.current = performance.now();
   }, []);
   const asked = question(decision, order);
   const warned = decision.act === 'move' ? warning(decision.to, order) : null;
-  const serious = decision.act === 'drop' || (warned !== null && warned.short !== 'again');
+  const serious = decision.act === 'drop' || (warned !== null && !warned.calm);
   const from = order.courierId;
   return (
     <>
@@ -378,7 +412,9 @@ function Confirm({ decision, order, holder, arrivesNow, text, busy, title, onBac
           className={`button ${serious ? 'danger' : 'primary'}`}
           disabled={busy}
           onClick={() => {
-            if (performance.now() - since.current >= DOUBLE_TAP) onSave();
+            if (sent.current || performance.now() - since.current < DOUBLE_TAP) return;
+            sent.current = true;
+            onSave();
           }}
         >
           {busy
@@ -392,8 +428,60 @@ function Confirm({ decision, order, holder, arrivesNow, text, busy, title, onBac
   );
 }
 
+interface UnknownProps {
+  /** As it is now, and not as it was. */
+  order: Order;
+  /** How far the question is that asks for it. */
+  look: 'idle' | 'pending' | 'error' | 'success';
+  title: React.RefObject<HTMLHeadingElement | null>;
+  onClose: () => void;
+  onLook: () => void;
+  onAgain: () => void;
+}
+
+/** The server gave no answer, or failed on the way. It may have stored the override before that. */
+function Unknown({ order, look, title, onClose, onLook, onAgain }: UnknownProps) {
+  const seen = look === 'success';
+  const over = seen && !['PLACED', 'OFFERED', 'ASSIGNED'].includes(order.state);
+  return (
+    <div role="alert">
+      <h2 id="override" ref={title} tabIndex={-1}>
+        No clear answer from the server
+      </h2>
+      <p className="dialog-warning">
+        <b>Nobody knows whether the override was saved.</b>{' '}
+        {whole(
+          seen
+            ? whereabouts(order)
+            : look === 'error'
+              ? `#${order.id} could not be loaded again either.`
+              : `Loading #${order.id} again.`,
+        )}
+      </p>
+      {seen && !over && (
+        <p className="dialog-text">Your reason is kept. Decide again only if this is not what you wanted.</p>
+      )}
+      <div className="dialog-buttons">
+        <button type="button" className="button" onClick={onClose}>
+          Close
+        </button>
+        {!over && (
+          <button
+            type="button"
+            className="button dark"
+            disabled={look === 'pending'}
+            onClick={seen ? onAgain : onLook}
+          >
+            {seen ? 'Decide again' : look === 'error' ? `Load #${order.id}` : 'Loading'}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 interface FailedProps {
-  error: unknown;
+  refused: Refused;
   decision: Decision;
   order: Order;
   title: React.RefObject<HTMLHeadingElement | null>;
@@ -401,9 +489,8 @@ interface FailedProps {
   onAgain: () => void;
 }
 
-function Failed({ error, decision, order, title, onClose, onAgain }: FailedProps) {
-  const code = error instanceof Refused ? error.code : error instanceof AnswerLost ? 'lost' : 'unknown';
-  const failed = failure(code, why(error), decision, order);
+function Failed({ refused, decision, order, title, onClose, onAgain }: FailedProps) {
+  const failed = failure(refused.code, refused.message, decision, order);
   return (
     <div role="alert">
       <h2 id="override" ref={title} tabIndex={-1}>

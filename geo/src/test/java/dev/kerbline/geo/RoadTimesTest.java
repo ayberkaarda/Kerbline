@@ -19,6 +19,7 @@ import java.util.Random;
 import java.util.stream.IntStream;
 import java.util.zip.GZIPOutputStream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -130,6 +131,18 @@ class RoadTimesTest {
         assertThat(LJUBLJANA.between(Vehicle.CAR, farAway, center).meters()).isEqualTo(line.meters());
         assertThat(LJUBLJANA.path(Vehicle.CAR, center, farAway))
                 .isEqualTo(new TravelTimes.Path(line, List.of(center, farAway), false));
+    }
+
+    /** The rings of the search are narrow there, and it must not go on for ever. */
+    @Test
+    @Timeout(10)
+    void thePolesAreNotOnTheMap() {
+        Point center = new Point(46.0514, 14.5060);
+        for (double latitude : new double[] {90, 89.9999, -90}) {
+            Point pole = new Point(latitude, 14.5);
+            assertThat(LJUBLJANA.between(Vehicle.CAR, center, pole))
+                    .isEqualTo(new StraightLine().between(Vehicle.CAR, center, pole));
+        }
     }
 
     @ParameterizedTest

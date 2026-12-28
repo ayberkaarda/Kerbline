@@ -1,11 +1,11 @@
 import type { Courier, Order, Stop } from '../api/client';
-import { millis, minutesBetween } from '../ui/time';
+import { millis } from '../ui/time';
 import type { Board } from './board';
 
 /** The server plans with nobody whose place is older than that. */
 export const FRESH = 60_000;
-/** Fewer minutes than that before the end of a promise are tight, and cost more in a plan. */
-export const TIGHT = 5;
+/** Less time than that before the end of a promise is tight, and costs more in a plan. */
+export const TIGHT = 5 * 60_000;
 
 /**
  * Whether nobody knows where a courier is. The server says nothing when somebody falls silent, so the clock decides.
@@ -52,8 +52,9 @@ export function atRisk(board: Board, now: number): Risk[] {
         continue;
       }
       const spare = millis(order.dueUntil) - millis(stop.beginsAt);
-      if (spare < 0 || minutesBetween(stop.beginsAt, order.dueUntil) < TIGHT)
+      if (spare < TIGHT) {
         risks.push({ kind: spare < 0 ? 'late' : 'tight', order, courier, stop, spare });
+      }
     }
   }
   return risks.sort(

@@ -1,8 +1,10 @@
 package dev.kerbline.domain;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -41,7 +43,7 @@ public record Route(int capacity, List<Stop> stops) {
     private static Optional<String> problem(int capacity, List<Stop> stops) {
         int load = onBoard(stops);
         Set<Long> toDrop = new HashSet<>();
-        Set<Long> picked = new HashSet<>();
+        Map<Long, Order> picked = new HashMap<>();
         Set<Long> dropped = new HashSet<>();
         for (Stop stop : stops) {
             if (load > capacity) {
@@ -53,7 +55,7 @@ public record Route(int capacity, List<Stop> stops) {
                 if (dropped.contains(order)) {
                     return Optional.of("Order %d is dropped before it is picked up".formatted(order));
                 }
-                if (!picked.add(order)) {
+                if (picked.put(order, stop.order()) != null) {
                     return Optional.of("Order %d is picked up twice".formatted(order));
                 }
                 toDrop.add(order);
@@ -61,7 +63,9 @@ public record Route(int capacity, List<Stop> stops) {
                 if (!dropped.add(order)) {
                     return Optional.of("Order %d is dropped twice".formatted(order));
                 }
-                toDrop.remove(order);
+                if (toDrop.remove(order) && !stop.order().equals(picked.get(order))) {
+                    return Optional.of("Order %d is another one when it is dropped".formatted(order));
+                }
             }
         }
         if (load > capacity) {
