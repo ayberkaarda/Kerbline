@@ -1,0 +1,350 @@
+.order:focus {
+  outline: none;
+}
+.order {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(440px, 34.8vw, 560px);
+  align-items: start;
+}
+.order-why {
+  grid-column: 2;
+  grid-row: 1;
+  padding: 32px var(--edge) 36px;
+}
+.order-where {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+}
+.order .footer {
+  grid-column: 1 / -1;
+}
+.order-loading {
+  padding: 40px var(--edge);
+}
+.order-map {
+  width: 100%;
+  aspect-ratio: 4100 / 2720;
+  max-height: max(380px, 72dvh);
+}
+
+.order-facts {
+  margin: 8px 0 18px;
+}
+.order-status {
+  min-height: 76px;
+  padding: 13px 16px 14px;
+  border-radius: 6px;
+  background: var(--panel);
+  overflow-wrap: anywhere;
+}
+.order-status.decided {
+  background: var(--damson-wash);
+}
+.order-status.late {
+  background: var(--brick-wash);
+  color: inherit;
+}
+.order-reason {
+  display: block;
+  margin-top: 4px;
+}
+.order-actions {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  margin-top: 14px;
+}
+
+.order-costs {
+  margin-top: 34px;
+}
+.cost-why {
+  min-height: 48px;
+  margin: 6px 0 18px;
+}
+.wide {
+  overflow-x: auto;
+}
+.wide table {
+  font-variant-numeric: tabular-nums;
+  line-height: 1.375rem;
+}
+.wide thead th {
+  padding: 0 0 9px 8px;
+  border-bottom: 1.5px solid var(--asphalt);
+  color: var(--gravel);
+  font-size: 0.875rem;
+  line-height: 1.125rem;
+  font-weight: 500;
+  text-align: right;
+  vertical-align: bottom;
+}
+.wide thead th:first-child {
+  text-align: left;
+}
+.wide tbody :is(th, td) {
+  border-bottom: 1px solid var(--kerbstone);
+  vertical-align: top;
+}
+.wide tbody td {
+  padding: 12px 0 12px 8px;
+  text-align: right;
+}
+
+.cost-table {
+  min-width: 400px;
+}
+.cost-table thead th:first-child {
+  width: 34%;
+  padding-left: 12px;
+}
+.cost-table :is(th, td):last-child {
+  padding-right: 12px;
+}
+.cost-table .chosen :is(th, td) {
+  background: var(--damson-wash);
+}
+.cost-table button {
+  display: block;
+  width: 100%;
+  min-height: 46px;
+  padding: 11px 0 11px 12px;
+  border: 0;
+  background: none;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.cost-table button:focus-visible {
+  outline-offset: -3px;
+}
+.cost-role {
+  color: var(--damson);
+  font-weight: 600;
+}
+.cost-table .cost-role {
+  font-size: 0.875rem;
+}
+.cost-obstacle {
+  display: block;
+  margin-top: 1px;
+  color: var(--gravel);
+  font-size: 0.875rem;
+  line-height: 1.1875rem;
+}
+.cost-more {
+  margin-top: 14px;
+}
+.order-weights {
+  margin-top: 12px;
+  font-size: 0.875rem;
+  line-height: 1.3125rem;
+}
+.order-nobody {
+  margin-top: 6px;
+}
+
+.order-route {
+  padding: 28px var(--edge) 0;
+}
+.route-table {
+  min-width: 540px;
+  margin-top: 14px;
+}
+.route-table thead th:first-child {
+  width: 40%;
+  padding-left: 0;
+}
+.route-table tbody th {
+  padding: 12px 0;
+}
+.route-stop {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.route-stop a {
+  color: inherit;
+  font-weight: 700;
+  text-decoration-color: var(--way);
+  text-underline-offset: 3px;
+}
+.route-table small {
+  display: block;
+  margin-top: 1px;
+  color: var(--gravel);
+  font-size: 0.875rem;
+  line-height: 1.375rem;
+}
+.route-table small.alone {
+  margin: 0;
+}
+.route-table small.late {
+  color: var(--brick);
+  font-weight: 600;
+}
+.route-table tbody b {
+  font-weight: 600;
+}
+.route-sum {
+  margin-top: 12px;
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
+}
+
+.order-history {
+  padding: 34px var(--edge) 36px;
+}
+.order-history ol {
+  margin-top: 12px;
+}
+.order-history li {
+  display: grid;
+  grid-template-columns: minmax(46px, auto) minmax(0, 1fr);
+  gap: 14px;
+  padding: 5px 0;
+  overflow-wrap: anywhere;
+}
+.order-history time {
+  font-weight: 600;
+}
+
+.sign-foot.plain {
+  background: var(--white);
+}
+.drop-mark {
+  display: block;
+  width: 16px;
+  height: 16px;
+  border: 4px solid var(--asphalt);
+  border-radius: 50%;
+  background: var(--white);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .cost-table tr:not(.chosen):hover :is(th, td) {
+    background: var(--panel);
+  }
+  .cost-list li:not(.chosen) button:hover {
+    background: var(--panel);
+  }
+}
+
+/* The reasons come first where both do not fit next to each other. */
+@media (max-width: 73.75rem) {
+  .order {
+    display: block;
+  }
+  .order-why {
+    padding-bottom: 28px;
+  }
+}
+
+@media (max-width: 45rem) {
+  .order-why {
+    padding: 0;
+  }
+  .order-head {
+    padding: 8px var(--edge) 18px;
+  }
+  .order-facts {
+    margin: 6px 0 14px;
+    line-height: 1.4375rem;
+  }
+  .order-map {
+    aspect-ratio: auto;
+    height: 270px;
+    max-height: none;
+    --mark: 26px;
+  }
+  .order-costs {
+    margin: 0;
+    padding-top: 22px;
+  }
+  .order-costs h2 {
+    padding: 0 var(--edge) 10px;
+  }
+  .order-weights,
+  .order-nobody {
+    padding: 0 var(--edge);
+  }
+  .cost-list {
+    border-bottom: 1px solid var(--kerbstone);
+  }
+  .cost-list li {
+    border-top: 1px solid var(--kerbstone);
+  }
+  .cost-list li.chosen {
+    background: var(--damson-wash);
+  }
+  .cost-list button {
+    display: grid;
+    grid-template-columns: minmax(46px, auto) minmax(0, 1fr) auto;
+    gap: 10px;
+    width: 100%;
+    min-height: 48px;
+    padding: 11px var(--edge);
+    border: 0;
+    background: none;
+    line-height: 1.5rem;
+    text-align: left;
+  }
+  .cost-list button:focus-visible {
+    outline-offset: -3px;
+  }
+  .cost-parts {
+    padding: 0 var(--edge) 14px;
+  }
+  .cost-parts .cost-why {
+    min-height: 0;
+    margin: 0;
+  }
+  .cost-parts .cost-why b {
+    display: none;
+  }
+  .cost-parts dl {
+    display: grid;
+    gap: 4px;
+    margin-top: 10px;
+    font-size: 0.9375rem;
+    line-height: 1.375rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .cost-parts dl div {
+    display: flex;
+    justify-content: space-between;
+  }
+  .cost-more {
+    margin: 14px var(--edge) 0;
+  }
+  .order-route {
+    padding-top: 26px;
+  }
+  .order-route .stops {
+    margin-top: 14px;
+  }
+  .order-history {
+    padding: 30px var(--edge) 26px;
+  }
+  .order .footer {
+    padding-bottom: 20px;
+  }
+  .order-bar {
+    position: sticky;
+    z-index: 9;
+    bottom: 0;
+    padding: 12px var(--edge) calc(14px + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--kerbstone);
+    background: var(--white);
+  }
+  .order-bar .order-actions {
+    margin: 0;
+  }
+  .order-bar .button {
+    flex: 1 1 auto;
+  }
+  .order-bar .text-button {
+    min-height: 44px;
+  }
+}
