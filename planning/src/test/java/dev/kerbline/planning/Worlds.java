@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
+import java.util.Set;
 
 /** Invented snapshots. The same seed is the same world. */
 final class Worlds {
@@ -58,7 +59,10 @@ final class Worlds {
         }
         List<OpenOrder> open = new ArrayList<>();
         for (int o = 0; o < orders; o++) {
-            open.add(new OpenOrder(order(o, random), random.nextInt(4) == 0));
+            open.add(new OpenOrder(
+                    order(o, random),
+                    random.nextInt(4) == 0,
+                    random.nextInt(5) == 0 ? Set.of("c" + random.nextInt(6)) : Set.of()));
         }
         return new Snapshot(NOW, open, on);
     }

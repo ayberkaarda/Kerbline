@@ -7,6 +7,7 @@ import dev.kerbline.domain.Vehicle;
 import dev.kerbline.geo.GridIndex;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 
 /**
  * The world at the beginning of a planning round. A strategy sees nothing else, so the same snapshot leads to the same
@@ -34,8 +35,18 @@ public record Snapshot(Instant now, List<OpenOrder> orders, List<Courier> courie
      * An order without a courier.
      *
      * @param mayBeLate if nobody can keep the promise any more. Before that, it waits for somebody who can
+     * @param notFor couriers who do not get it, for example because they have just rejected it
      */
-    public record OpenOrder(Order order, boolean mayBeLate) {}
+    public record OpenOrder(Order order, boolean mayBeLate, Set<String> notFor) {
+
+        public OpenOrder {
+            notFor = Set.copyOf(notFor);
+        }
+
+        public OpenOrder(Order order, boolean mayBeLate) {
+            this(order, mayBeLate, Set.of());
+        }
+    }
 
     /**
      * A courier who can be planned with: on duty, and heard of a moment ago.
