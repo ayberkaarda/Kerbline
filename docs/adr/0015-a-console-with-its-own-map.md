@@ -10,7 +10,7 @@ A dispatcher has two questions: what needs me now, and why did this courier get 
 
 **The console is a static page** in `web/`, made with React, that uses the same API as everybody. nginx serves it and passes `/v1` on, so there is one origin, no CORS, and a policy that allows no other host.
 
-**It draws the map itself.** `scripts/map` makes one file from the road file of the server, with water, parks and names of districts from OpenStreetMap: 340 KB, 120 KB compressed. The server rides on the same streets, so the way of a courier always follows a street that can be seen. Streets and ways are drawn on two canvases. Couriers, stops and signs are elements of the page above them, so they can be reached with the keyboard and read aloud.
+**It draws the map itself.** `scripts/map` makes one file from the road file of the server, with water, parks and names of districts from OpenStreetMap: 340 KB, 120 KB compressed. The server rides on the same streets, so the way of a courier always follows a street that can be seen. Streets and ways are drawn on two canvases. Couriers, stops and signs are elements of the page above them. The couriers, the stops of the chosen one and the orders without a courier can be reached with the keyboard and read aloud.
 
 **Moving things do not go through React.** It decides what is on the map. Where it is on the screen, thirty times a second or more, is the work of a small class that knows the view, the positions and which labels have room.
 
@@ -18,7 +18,7 @@ A dispatcher has two questions: what needs me now, and why did this courier get 
 
 **The key stays in the tab**, in `sessionStorage`, and is never part of an address. It is gone when the tab is closed. A script on the page could read it, which is why the policy allows only scripts of the console.
 
-**An override takes two steps.** First what and why, then what it means for whom. The version of the courier that was on the screen goes with it ([ADR-0011](0011-people-can-overrule-the-plan.md)). If the plan has changed, the reason is kept and the costs are new. If there was no answer, the page says that nobody knows.
+**An override takes two steps.** First what and why, then what it means for whom. The version of the courier that was on the screen goes with it ([ADR-0011](0011-people-can-overrule-the-plan.md)). If the plan has changed, the reason is kept and the costs are new. Only a refusal proves that nothing was stored. If the server failed or there was no answer, the page says that nobody knows, and loads the order again before somebody can decide a second time.
 
 ## Alternatives
 
