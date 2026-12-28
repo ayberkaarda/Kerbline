@@ -12,9 +12,11 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeSet;
 import java.util.concurrent.TimeUnit;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.kafka.annotation.KafkaListener;
@@ -60,11 +62,8 @@ class PositionListener {
         List<Verdict> verdicts = new ArrayList<>(records.size());
         List<Long> sent = new ArrayList<>(records.size());
         for (ConsumerRecord<String, byte[]> message : records) {
-            CourierReading reading;
-            try {
-                reading = json.readValue(message.value(), CourierReading.class);
-                reading.reading();
-            } catch (JacksonException | IllegalArgumentException e) {
+            CourierReading reading = read(message);
+            if (reading == null) {
                 LOG.warn("Not a position: partition {}, offset {}", message.partition(), message.offset());
                 continue;
             }
@@ -91,6 +90,21 @@ class PositionListener {
         verdicts.forEach(verdict -> count(verdict, 1));
         long now = clock.millis();
         sent.forEach(at -> delay.record(Math.max(0, now - at), TimeUnit.MILLISECONDS));
+    }
+
+    /** Null if it is not a position, or one of another courier than the key says. It would come again and again. */
+    private @Nullable CourierReading read(ConsumerRecord<String, byte[]> message) {
+        try {
+            CourierReading reading = json.readValue(message.value(), CourierReading.class);
+            if (reading == null || reading.at() == null || !Objects.equals(reading.courierId(), message.key())) {
+                return null;
+            }
+            // Refuses places that are not on earth.
+            reading.reading();
+            return reading;
+        } catch (JacksonException | IllegalArgumentException _) {
+            return null;
+        }
     }
 
     private void count(Verdict verdict, int amount) {

@@ -101,8 +101,30 @@ class PositionTest {
                         "{\"courierId\":\"P-3\",\"at\":\"2026-12-28T12:00:00Z\",\"latitude\":99,\"longitude\":0}"
                                 .getBytes(StandardCharsets.UTF_8))
                 .get();
+        kafka.send(PositionConfiguration.TOPIC, "P-3", "null".getBytes(StandardCharsets.UTF_8))
+                .get();
+        kafka.send(
+                        PositionConfiguration.TOPIC,
+                        "P-3",
+                        "{\"courierId\":\"P-3\",\"at\":null,\"latitude\":46,\"longitude\":0}"
+                                .getBytes(StandardCharsets.UTF_8))
+                .get();
+        kafka.send(PositionConfiguration.TOPIC, "P-3", null).get();
+        String now = Instant.now().toString();
+        for (String key : new String[] {"P-3", null}) {
+            kafka.send(
+                            PositionConfiguration.TOPIC,
+                            key,
+                            "{\"courierId\":\"P-other\",\"at\":\"%s\",\"latitude\":46,\"longitude\":14}"
+                                    .formatted(now)
+                                    .getBytes(StandardCharsets.UTF_8))
+                    .get();
+        }
         city.see("P-3", 46.05);
         await().until(() -> whereabouts.placeOf("P-3").isPresent());
+        assertThat(whereabouts.placeOf("P-other"))
+                .as("the key is another courier")
+                .isEmpty();
     }
 
     /** Where somebody was is personal, so nobody keeps it for longer than it is needed. */
