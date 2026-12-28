@@ -35,7 +35,7 @@ flowchart LR
 | `geo` | The index of couriers, the streets and travel times. Compiles against the JDK alone ([ADR-0006](adr/0006-an-index-of-our-own.md), [ADR-0007](adr/0007-travel-times-on-streets.md)) |
 | `planning` | Strategies and timetables. Also needs no framework ([ADR-0002](adr/0002-a-modular-monolith.md)) |
 | `server` | The API, the positions and the planning rounds |
-| `simulator` | Invented days in Ljubljana, to compare the strategies |
+| `simulator` | Invented days in Ljubljana, to compare the strategies. Also brings a running server to life, and measures how much it can take |
 
 ## States of an order
 
@@ -60,9 +60,9 @@ An order that is on board cannot be cancelled and goes to nobody else.
 
 ## A planning round
 
-1. Read the orders without a courier, the couriers on duty with their routes, and their places.
+1. Renew the leases of the zones ([ADR-0014](adr/0014-zones-and-leases.md)). Read the orders in them that have no courier, the couriers in or near them with their routes, and their places.
 2. Let the strategy plan, for half a second at most. There are three of them, and [strategies.md](strategies.md) compares them.
-3. Offer the new orders to each courier, if the courier has not changed since step 1. The orders are reserved until the answer ([ADR-0009](adr/0009-couriers-are-asked.md)).
+3. Offer the new orders to each courier, if neither the courier nor the lease has changed since step 1. The orders are reserved until the answer ([ADR-0009](adr/0009-couriers-are-asked.md)).
 4. Store with each order which couriers were compared, what each would have cost and what stood in the way. `GET /v1/orders/{id}/history` shows it.
 
 A round begins a second after the last one ended.
@@ -97,14 +97,21 @@ Places that are not on the map get the straight line, made longer by a third.
 
 | What | What happens |
 | --- | --- |
-| An instance dies while storing a plan | The transaction is gone, and the next round of any instance plans the orders again |
-| Two instances plan the same order | The second one to store it loses, for that order only |
+| An instance dies | A plan that was being stored is gone. After ten seconds at most another one takes its zones and plans the orders. `scripts/failure/instance.sh` measures it |
+| An instance was frozen and goes on | Its zones have a new epoch, and what it had planned is not stored |
+| Two instances plan with the same courier | The second one to store it loses, for that courier only |
 | Kafka is away | Positions get `503` and are sent again by the phones. Planning goes on for a minute with the places that are known |
 | Redis is away | Readings wait in Kafka. After a minute nobody is planned with until it is back |
 | PostgreSQL is away | The API answers `503`, and rounds fail until it is back |
 | Phones are silent | After three minutes a courier loses what is not on board. If more than half of them are silent, nobody loses anything |
 | A stream breaks | The browser connects again, gets `ready` and loads the board |
 | A report is sent twice | The second one changes nothing |
+
+## Looking inside
+
+Logs are JSON in containers. Metrics are at `/actuator/prometheus` on port 8081, which is not published, and go to an OpenTelemetry collector together with traces if `KERBLINE_TELEMETRY` is `true`. With `docker compose --profile observability up -d` there is a Grafana with a dashboard at <http://localhost:3001>.
+
+What to look at first: *Oldest order without a courier* grows if there are too few couriers, or if nobody plans. *Couriers without a signal* tells the two apart from trouble with positions.
 
 ## Phases
 

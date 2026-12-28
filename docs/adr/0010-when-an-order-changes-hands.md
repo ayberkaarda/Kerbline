@@ -35,4 +35,4 @@ The order goes back to the ones without a courier, and the next round plans it l
 ## Consequences
 
 - Between two couriers an order belongs to nobody for about a second.
-- Each instance looks at the whole city. Two of them can find the same order, and the version of the courier lets only one of them act.
+- Each instance looks at the whole city, whatever its zones are. Two of them can find the same order, and the version of the courier lets only one of them act.
