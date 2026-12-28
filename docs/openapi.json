@@ -576,6 +576,47 @@
         }
       }
     },
+    "/v1/orders/{id}/estimate" : {
+      "get" : {
+        "tags" : [
+          "estimate-controller"
+        ],
+        "operationId" : "estimate",
+        "parameters" : [
+          {
+            "name" : "id",
+            "in" : "path",
+            "required" : true,
+            "schema" : {
+              "type" : "integer",
+              "format" : "int64"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/EstimateView"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/me" : {
       "get" : {
         "tags" : [
@@ -629,6 +670,46 @@
               "*/*" : {
                 "schema" : {
                   "$ref" : "#/components/schemas/CourierView"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/couriers/{id}/path" : {
+      "get" : {
+        "tags" : [
+          "estimate-controller"
+        ],
+        "operationId" : "path",
+        "parameters" : [
+          {
+            "name" : "id",
+            "in" : "path",
+            "required" : true,
+            "schema" : {
+              "type" : "string"
+            }
+          }
+        ],
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/PathView"
                 }
               }
             }
@@ -1183,6 +1264,57 @@
           "next"
         ]
       },
+      "EstimateView" : {
+        "type" : "object",
+        "properties" : {
+          "orderId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "state" : {
+            "type" : "string",
+            "enum" : [
+              "PLACED",
+              "ASSIGNED",
+              "PICKED_UP",
+              "DELIVERED",
+              "CANCELLED"
+            ]
+          },
+          "pickupAt" : {
+            "type" : [
+              "string",
+              "null"
+            ],
+            "format" : "date-time"
+          },
+          "deliveryAt" : {
+            "type" : [
+              "string",
+              "null"
+            ],
+            "format" : "date-time"
+          },
+          "isLate" : {
+            "type" : "boolean"
+          },
+          "seenAt" : {
+            "type" : [
+              "string",
+              "null"
+            ],
+            "format" : "date-time"
+          }
+        },
+        "required" : [
+          "deliveryAt",
+          "isLate",
+          "orderId",
+          "pickupAt",
+          "seenAt",
+          "state"
+        ]
+      },
       "Me" : {
         "type" : "object",
         "properties" : {
@@ -1266,6 +1398,73 @@
         },
         "required" : [
           "items"
+        ]
+      },
+      "LegView" : {
+        "type" : "object",
+        "properties" : {
+          "orderId" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "kind" : {
+            "type" : "string",
+            "enum" : [
+              "PICKUP",
+              "DROPOFF"
+            ]
+          },
+          "seconds" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "meters" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "isOnRoads" : {
+            "type" : "boolean"
+          },
+          "line" : {
+            "type" : "array",
+            "items" : {
+              "type" : "array",
+              "items" : {
+                "type" : "number",
+                "format" : "double"
+              }
+            }
+          }
+        },
+        "required" : [
+          "isOnRoads",
+          "kind",
+          "line",
+          "meters",
+          "orderId",
+          "seconds"
+        ]
+      },
+      "PathView" : {
+        "type" : "object",
+        "properties" : {
+          "courierId" : {
+            "type" : "string"
+          },
+          "source" : {
+            "type" : "string"
+          },
+          "legs" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/LegView"
+            }
+          }
+        },
+        "required" : [
+          "courierId",
+          "legs",
+          "source"
         ]
       },
       "Problem" : {

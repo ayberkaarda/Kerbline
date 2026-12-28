@@ -52,7 +52,7 @@ class SecurityConfiguration {
                         .hasAuthority(Right.KEYS.name())
                         .requestMatchers(HttpMethod.POST, "/v1/orders", "/v1/orders/*/cancel")
                         .hasAuthority(Right.ORDER.name())
-                        .requestMatchers(HttpMethod.GET, "/v1/orders/*")
+                        .requestMatchers(HttpMethod.GET, "/v1/orders/*", "/v1/orders/*/estimate")
                         .hasAnyAuthority(Right.READ.name(), Right.ORDER.name())
                         .requestMatchers(
                                 HttpMethod.POST,

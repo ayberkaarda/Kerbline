@@ -5,6 +5,7 @@
 !*.lockfile
 !gradle.properties
 !domain
+!geo
 !planning
 !server
 **/build
