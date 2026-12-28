@@ -150,6 +150,10 @@ button.row-what:focus-visible::after {
 .empty svg {
   margin: 0 auto 18px;
 }
+.quiet {
+  max-width: 380px;
+  margin-top: 8px;
+}
 .empty-title {
   font-size: 1.5rem;
   line-height: 1.875rem;
@@ -249,6 +253,9 @@ button.row-what:focus-visible::after {
   }
   .empty {
     padding: 0 var(--edge);
+  }
+  .quiet {
+    margin: 8px var(--edge) 20px;
   }
 }
 /* On the narrowest phones the text needs the whole width. */

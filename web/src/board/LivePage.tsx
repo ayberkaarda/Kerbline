@@ -208,9 +208,9 @@ interface RiskProps {
 function RiskList({ risks, now, chosen, onChoose }: RiskProps) {
   if (risks.length === 0) {
     return (
-      <Empty title="Every promise will be kept">
-        An order appears here when it would arrive less than 5 min before the end of its promise.
-      </Empty>
+      <p className="quiet muted">
+        No promise is at risk. An order appears here when it has less than 5 min to spare.
+      </p>
     );
   }
   return (

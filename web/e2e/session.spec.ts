@@ -11,7 +11,7 @@ test('the key survives a reload and is gone after signing out', async ({ page, w
   expect(world).toBeDefined();
   await open(page);
   await page.reload();
-  await expect(page.getByRole('navigation', { name: 'Views' })).toBeAttached();
+  await expect(page.getByRole('heading', { name: 'Live operations' })).toBeAttached();
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByRole('heading', { name: 'Open the console' })).toBeVisible();
   await page.reload();
