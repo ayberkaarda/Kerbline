@@ -5,7 +5,7 @@ import type { Order } from '../api/client';
 import { order } from '../test/samples';
 import { openConsole } from '../test/console';
 import { board, candidates, offered, problem, say, service } from '../test/service';
-import { acts, failure, options, warning } from './override';
+import { acts, failure, options, warning, whereabouts } from './override';
 
 describe('what is possible', () => {
   it('depends on the state of the order', () => {
@@ -31,6 +31,21 @@ it('tells a plan that changed from an order that is somewhere else', () => {
   expect(what('pin', 'OFFERED')).toBe('K-07’s plan changed while you were deciding.');
   expect(what('pin', 'ASSIGNED')).toBe('Something happened to #4128 while you were deciding.');
   expect(what('drop', 'OFFERED')).toBe('Something happened to #4128 while you were deciding.');
+});
+
+it('says where an order is', () => {
+  const said = [
+    order(),
+    order({ state: 'OFFERED', courierId: 'K-07' }),
+    order({ state: 'ASSIGNED', courierId: 'K-07' }),
+    order({ state: 'ASSIGNED', courierId: 'K-07', pinned: true }),
+  ].map(whereabouts);
+  expect(said).toEqual([
+    '#4128 has no courier now.',
+    '#4128 is offered to K-07 now.',
+    '#4128 is with K-07 now.',
+    '#4128 is pinned to K-07 now.',
+  ]);
 });
 
 /** Longer than the time in which a second tap does not count. */
@@ -138,15 +153,27 @@ describe('the dialog', () => {
     expect(sent).toEqual([]);
   });
 
-  it('does not claim to know what happened without an answer', async () => {
-    service.use(http.post('*/v1/orders/4128/unassign', () => HttpResponse.error()));
-    const { user, dialog } = await start();
-    await user.click(dialog.getByRole('radio', { name: 'Unassign' }));
-    await user.type(dialog.getByLabelText(/^Reason/), 'The shop is closed');
-    await user.click(dialog.getByRole('button', { name: 'Review' }));
-    await settled();
+  it.each([
+    ['without an answer', () => HttpResponse.error()],
+    ['if the server fails, even if it is only busy', () => problem(503, 'busy', 'Nothing was changed.')],
+  ])('does not claim to know what happened %s, and looks again', async (_, fail) => {
+    let looked: () => void = () => undefined;
+    service.use(
+      http.post('*/v1/orders/4128/unassign', fail),
+      http.get('*/v1/orders/4128', async () => {
+        await new Promise<void>((done) => (looked = done));
+        return HttpResponse.json(order());
+      }),
+    );
+    const { user, dialog } = await decide('Unassign');
     await user.click(dialog.getByRole('button', { name: 'Unassign #4128' }));
     expect(await dialog.findByText('Nobody knows whether the override was saved.')).toBeVisible();
+    expect(dialog.getByRole('alert')).toHaveTextContent('Loading #4128 again.');
+    expect(dialog.getByRole('button', { name: 'Loading' })).toBeDisabled();
+    looked();
+    await user.click(await dialog.findByRole('button', { name: 'Decide again' }));
+    expect(dialog.getByText('Now without a courier.')).toBeVisible();
+    expect(dialog.getByLabelText(/^Reason/)).toHaveValue('Knows the way');
   });
 });
 

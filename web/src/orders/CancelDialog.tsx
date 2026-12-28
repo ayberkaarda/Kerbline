@@ -1,6 +1,6 @@
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
-import { answer, AnswerLost, type Order, reason } from '../api/client';
+import { answer, type Order, reason, Refused } from '../api/client';
 import { useConsole } from '../app/console';
 import { Dialog } from '../ui/Dialog';
 
@@ -62,10 +62,10 @@ export function CancelDialog({ order, onClose }: Props) {
       <div role="alert">
         {cancel.isError && (
           <p className="dialog-warning">
-            <b>{cancel.error instanceof AnswerLost ? 'No answer from the server.' : 'Not cancelled.'}</b>{' '}
-            {cancel.error instanceof AnswerLost
-              ? 'Nobody knows whether it was cancelled. You can safely try again.'
-              : reason(cancel.error)}
+            <b>{cancel.error instanceof Refused ? 'Not cancelled.' : 'No clear answer from the server.'}</b>{' '}
+            {cancel.error instanceof Refused
+              ? reason(cancel.error)
+              : 'Nobody knows whether it was cancelled. You can safely try again.'}
           </p>
         )}
       </div>

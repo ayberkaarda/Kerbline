@@ -113,6 +113,25 @@ export function question(decision: Decision, { id, courierId }: Order): { title:
   }
 }
 
+/** Where an order is, for somebody who does not know whether their override was saved. */
+export function whereabouts({ id, state, courierId, pinned }: Order): string {
+  const who = courierId ?? 'somebody';
+  switch (state) {
+    case 'PLACED':
+      return `#${id} has no courier now.`;
+    case 'OFFERED':
+      return `#${id} is offered to ${who} now.`;
+    case 'ASSIGNED':
+      return `#${id} is ${pinned ? 'pinned to' : 'with'} ${who} now.`;
+    case 'PICKED_UP':
+      return `#${id} is on board of ${who} now.`;
+    case 'DELIVERED':
+      return `#${id} was delivered by ${who}.`;
+    case 'CANCELLED':
+      return `#${id} was cancelled.`;
+  }
+}
+
 /** Whether a refusal means that somebody else was faster, so that it makes sense to look again. */
 export interface Failure {
   title: string;
@@ -123,7 +142,7 @@ export interface Failure {
   again: boolean;
 }
 
-/** What went wrong, for each answer of the server. */
+/** What went wrong, for each refusal of the server. */
 export function failure(code: string, detail: string, decision: Decision, order: Order): Failure {
   const to = decision.act === 'move' ? decision.to.courierId : (order.courierId ?? 'The courier');
   const title = 'Override not saved';
@@ -145,26 +164,12 @@ export function failure(code: string, detail: string, decision: Decision, order:
       return { title, what: `${to} has no room for #${order.id}.`, then: nothing, again: true };
     case 'wrong_state':
       return elsewhere;
-    case 'busy':
-      return {
-        title,
-        what: 'The server is busy.',
-        then: 'Nothing was moved. Try again in a moment.',
-        again: true,
-      };
     case 'forbidden':
       return {
         title,
         what: 'Your key does not allow this any more.',
         then: 'Nothing was moved.',
         again: false,
-      };
-    case 'lost':
-      return {
-        title: 'No answer from the server',
-        what: 'Nobody knows whether the override was saved.',
-        then: `Look at #${order.id} before you try again.`,
-        again: true,
       };
     default:
       return { title, what: detail, then: 'Nothing was moved.', again: true };

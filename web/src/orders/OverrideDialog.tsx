@@ -1,14 +1,6 @@
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import {
-  answer,
-  AnswerLost,
-  type Candidate,
-  type Courier,
-  type Order,
-  reason as why,
-  Refused,
-} from '../api/client';
+import { answer, type Candidate, type Courier, type Order, reason as why, Refused } from '../api/client';
 import { useCandidates } from '../api/queries';
 import { useConsole } from '../app/console';
 import { Dialog } from '../ui/Dialog';
@@ -26,6 +18,7 @@ import {
   options,
   question,
   warning,
+  whereabouts,
 } from './override';
 import './OverrideDialog.css';
 
@@ -49,6 +42,7 @@ interface Props {
 /** Changes who has an order. First what and why, then what it means, and only then it happens. */
 export function OverrideDialog({ order, courier, news, couriers, onClose }: Props) {
   const { api, live } = useConsole();
+  const queries = useQueryClient();
   const candidates = useCandidates(order.id, news, true);
   const all = candidates.data?.items ?? [];
   const { open, closed } = options(all, order.courierId);
@@ -102,7 +96,26 @@ export function OverrideDialog({ order, courier, news, couriers, onClose }: Prop
     onSuccess: () => {
       onClose(true);
     },
+    onError: (error) => {
+      if (!(error instanceof Refused)) look.mutate();
+    },
   });
+  /** Nobody should decide again before they have seen what became of the first time. */
+  const look = useMutation({
+    mutationFn: async () => {
+      await live.ask(order.id, () =>
+        answer(api.GET('/v1/orders/{id}', { params: { path: { id: order.id } } })),
+      );
+      await queries.invalidateQueries({ queryKey: ['order', order.id] });
+    },
+    retry: 2,
+    retryDelay: 1_000,
+  });
+  const again = () => {
+    void candidates.refetch();
+    setReviewed(null);
+    save.reset();
+  };
 
   // Each step is something new to read, so it begins at its heading.
   const step = save.isError ? 'failed' : reviewed ? 'confirm' : 'choose';
@@ -236,18 +249,26 @@ export function OverrideDialog({ order, courier, news, couriers, onClose }: Prop
         />
       )}
 
-      {step === 'failed' && reviewed && (
+      {step === 'failed' && !(save.error instanceof Refused) && (
+        <Unknown
+          order={order}
+          look={look.status}
+          title={title}
+          onClose={close}
+          onLook={() => {
+            look.mutate();
+          }}
+          onAgain={again}
+        />
+      )}
+      {save.error instanceof Refused && reviewed && (
         <Failed
-          error={save.error}
+          refused={save.error}
           decision={reviewed.decision}
           order={reviewed.order}
           title={title}
           onClose={close}
-          onAgain={() => {
-            void candidates.refetch();
-            setReviewed(null);
-            save.reset();
-          }}
+          onAgain={again}
         />
       )}
     </Dialog>
@@ -399,8 +420,60 @@ function Confirm({ decision, order, holder, arrivesNow, text, busy, title, onBac
   );
 }
 
+interface UnknownProps {
+  /** As it is now, and not as it was. */
+  order: Order;
+  /** How far the question is that asks for it. */
+  look: 'idle' | 'pending' | 'error' | 'success';
+  title: React.RefObject<HTMLHeadingElement | null>;
+  onClose: () => void;
+  onLook: () => void;
+  onAgain: () => void;
+}
+
+/** The server gave no answer, or failed on the way. It may have stored the override before that. */
+function Unknown({ order, look, title, onClose, onLook, onAgain }: UnknownProps) {
+  const seen = look === 'success';
+  const over = seen && !['PLACED', 'OFFERED', 'ASSIGNED'].includes(order.state);
+  return (
+    <div role="alert">
+      <h2 id="override" ref={title} tabIndex={-1}>
+        No clear answer from the server
+      </h2>
+      <p className="dialog-warning">
+        <b>Nobody knows whether the override was saved.</b>{' '}
+        {whole(
+          seen
+            ? whereabouts(order)
+            : look === 'error'
+              ? `#${order.id} could not be loaded again either.`
+              : `Loading #${order.id} again.`,
+        )}
+      </p>
+      {seen && !over && (
+        <p className="dialog-text">Your reason is kept. Decide again only if this is not what you wanted.</p>
+      )}
+      <div className="dialog-buttons">
+        <button type="button" className="button" onClick={onClose}>
+          Close
+        </button>
+        {!over && (
+          <button
+            type="button"
+            className="button dark"
+            disabled={look === 'pending'}
+            onClick={seen ? onAgain : onLook}
+          >
+            {seen ? 'Decide again' : look === 'error' ? `Load #${order.id}` : 'Loading'}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 interface FailedProps {
-  error: unknown;
+  refused: Refused;
   decision: Decision;
   order: Order;
   title: React.RefObject<HTMLHeadingElement | null>;
@@ -408,9 +481,8 @@ interface FailedProps {
   onAgain: () => void;
 }
 
-function Failed({ error, decision, order, title, onClose, onAgain }: FailedProps) {
-  const code = error instanceof Refused ? error.code : error instanceof AnswerLost ? 'lost' : 'unknown';
-  const failed = failure(code, why(error), decision, order);
+function Failed({ refused, decision, order, title, onClose, onAgain }: FailedProps) {
+  const failed = failure(refused.code, refused.message, decision, order);
   return (
     <div role="alert">
       <h2 id="override" ref={title} tabIndex={-1}>

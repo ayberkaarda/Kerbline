@@ -16,7 +16,10 @@ export type Estimate = Schemas['EstimateView'];
 export type Path = Schemas['PathView'];
 export type Obstacle = NonNullable<Candidate['obstacle']>;
 
-/** The server refused the request, so nothing was changed. `code` is stable, `message` is for people. */
+/**
+ * The server refused the request, so nothing was changed. Only that is a proof. `code` is stable, `message` is for
+ * people.
+ */
 export class Refused extends Error {
   constructor(
     readonly status: number,
@@ -88,10 +91,9 @@ export async function answer<T>(call: Promise<Result<T>>): Promise<T> {
   }
   const { response, data, error } = result;
   if (response.ok) return data as T;
-  const refused = refusal(response.status, error);
-  // `busy` is the only failure of the server that promises that nothing was changed.
-  if ((response.status >= 500 && refused.code !== 'busy') || response.status === 408) throw new AnswerLost();
-  throw refused;
+  // The server can also fail after it has stored a change, for example when it reads what it answers.
+  if (response.status >= 500 || response.status === 408) throw new AnswerLost();
+  throw refusal(response.status, error);
 }
 
 export function refusal(status: number, body: unknown): Refused {
