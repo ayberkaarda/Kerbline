@@ -8,5 +8,6 @@
 !geo
 !planning
 !server
+!simulator
 **/build
 **/src/test

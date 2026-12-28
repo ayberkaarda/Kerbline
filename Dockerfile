@@ -6,6 +6,7 @@ COPY domain domain
 COPY geo geo
 COPY planning planning
 COPY server server
+COPY simulator simulator
 RUN --mount=type=cache,target=/root/.gradle,sharing=locked ./gradlew --no-daemon --console=plain :server:bootJar \
     && java -Djarmode=tools -jar server/build/libs/server-*.jar extract --layers --launcher --destination /layers
 

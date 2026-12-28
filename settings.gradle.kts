@@ -17,4 +17,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "kerbline"
 
-include("domain", "geo", "planning", "server")
+include("domain", "geo", "planning", "server", "simulator")
