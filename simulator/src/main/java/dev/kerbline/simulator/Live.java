@@ -219,8 +219,10 @@ public final class Live {
 
     private void move(Person person, JsonNode stop, Instant now) throws IOException, InterruptedException {
         if (stop.isMissingNode()) {
+            // Whoever has nothing to do any more stays where that was heard.
             person.place = along(person, now);
             person.goal = "";
+            person.line = List.of();
             return;
         }
         long order = stop.path("orderId").asLong();
