@@ -1,5 +1,38 @@
 name: kerbline
 
+x-server: &server
+  image: kerbline-server
+  restart: unless-stopped
+  environment:
+    KERBLINE_KAFKA: kafka:9092
+    KERBLINE_REDIS: redis://redis:6379
+    KERBLINE_DB_URL: jdbc:postgresql://postgres:5432/kerbline
+    KERBLINE_DB_PASSWORD: ${KERBLINE_DB_APP_PASSWORD:-app-change-me}
+    # Signs the links that recipients get.
+    KERBLINE_TRACKING_SECRET: ${KERBLINE_TRACKING_SECRET:-demo-tracking-secret-change-me-01234}
+    # Needs the profile below.
+    KERBLINE_TELEMETRY: ${KERBLINE_TELEMETRY:-false}
+    KERBLINE_TRACE_SHARE: ${KERBLINE_TRACE_SHARE:-0.1}
+    KERBLINE_OTLP: http://telemetry:4318
+    LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+    kafka:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+  healthcheck:
+    test:
+      - CMD
+      - bash
+      - -c
+      - "exec 3<>/dev/tcp/127.0.0.1/8081 && printf 'GET /actuator/health/readiness HTTP/1.0\\r\\n\\r\\n' >&3 && read -r status <&3 && [[ $$status == *200* ]]"
+    interval: 5s
+    timeout: 5s
+    start_period: 60s
+    retries: 20
+
 services:
   # It asks nobody for a password, so it is not reachable from outside. One broker is enough to try it out. In
   # production there are at least three, with accounts and access lists, and KERBLINE_REPLICATION is 3.
@@ -63,7 +96,9 @@ services:
   # Applies the migrations and exits. Only this container knows the password of the schema owner.
   migrate:
     image: kerbline-server
-    build: .
+    build:
+      context: .
+      target: server
     command: ["migrate"]
     environment:
       KERBLINE_DB_URL: jdbc:postgresql://postgres:5432/kerbline
@@ -77,35 +112,42 @@ services:
         condition: service_healthy
 
   server:
-    image: kerbline-server
-    restart: unless-stopped
-    environment:
-      KERBLINE_KAFKA: kafka:9092
-      KERBLINE_REDIS: redis://redis:6379
-      KERBLINE_DB_URL: jdbc:postgresql://postgres:5432/kerbline
-      KERBLINE_DB_PASSWORD: ${KERBLINE_DB_APP_PASSWORD:-app-change-me}
-      # Signs the links that recipients get.
-      KERBLINE_TRACKING_SECRET: ${KERBLINE_TRACKING_SECRET:-demo-tracking-secret-change-me-01234}
-      LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs
+    <<: *server
     ports:
       - "127.0.0.1:${KERBLINE_PORT:-8080}:8080"
+
+  # A second instance, which shares the work: docker compose --profile two up -d
+  server-2:
+    <<: *server
+    profiles: ["two"]
+
+  # Sample data that moves: couriers on the streets of Ljubljana and shops that send orders. All of it is invented.
+  city:
+    image: kerbline-simulator
+    build:
+      context: .
+      target: simulator
+    restart: unless-stopped
+    environment:
+      KERBLINE_API: http://server:8080
+      KERBLINE_ADMIN_KEY: ${KERBLINE_ADMIN_KEY-demo-admin-key-change-me-0123456789}
     depends_on:
-      migrate:
-        condition: service_completed_successfully
-      kafka:
+      server:
         condition: service_healthy
-      redis:
-        condition: service_healthy
+
+  # Grafana with stores for metrics and traces:
+  # KERBLINE_TELEMETRY=true docker compose --profile observability up -d
+  telemetry:
+    image: grafana/otel-lgtm:0.44.0
+    profiles: ["observability"]
     healthcheck:
-      test:
-        - CMD
-        - bash
-        - -c
-        - "exec 3<>/dev/tcp/127.0.0.1/8081 && printf 'GET /actuator/health/readiness HTTP/1.0\\r\\n\\r\\n' >&3 && read -r status <&3 && [[ $$status == *200* ]]"
-      interval: 5s
-      timeout: 5s
-      start_period: 60s
-      retries: 20
+      # The image brings the check itself, but gives up early on a busy computer.
+      start_period: 180s
+    ports:
+      - "127.0.0.1:${KERBLINE_GRAFANA_PORT:-3001}:3000"
+    volumes:
+      - ./deploy/grafana/kerbline.json:/otel-lgtm/grafana/conf/provisioning/dashboards/kerbline.json:ro
+      - ./deploy/grafana/dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/kerbline.yaml:ro
 
 volumes:
   kafka:

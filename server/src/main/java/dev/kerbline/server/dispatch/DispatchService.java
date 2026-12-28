@@ -16,6 +16,7 @@ import dev.kerbline.server.orders.OrderRow;
 import dev.kerbline.server.orders.OrderStore;
 import dev.kerbline.server.positions.Whereabouts;
 import dev.kerbline.server.web.ApiException;
+import dev.kerbline.server.zones.Leases;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -24,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -46,6 +48,7 @@ class DispatchService {
     private final OrderStore orders;
     private final Whereabouts whereabouts;
     private final TravelTimes travel;
+    private final Leases leases;
     private final OfferSettings settings;
     private final Clock clock;
 
@@ -57,6 +60,7 @@ class DispatchService {
             OrderStore orders,
             Whereabouts whereabouts,
             TravelTimes travel,
+            Leases leases,
             OfferSettings settings,
             Clock clock) {
         this.couriers = couriers;
@@ -66,6 +70,7 @@ class DispatchService {
         this.orders = orders;
         this.whereabouts = whereabouts;
         this.travel = travel;
+        this.leases = leases;
         this.settings = settings;
         this.clock = clock;
     }
@@ -75,18 +80,20 @@ class DispatchService {
      * that somebody else has by now, or that were cancelled, are left out. If the courier has changed, nobody is asked.
      *
      * @param candidates who was compared for each order, as JSON
+     * @param held the zones of the planner when it began. Orders of a zone that it has lost since then are left out
      * @return the orders of the offer
      */
     @Transactional
-    List<Long> offer(Plan.NewRoute plan, String madeBy, Map<Long, String> candidates) {
+    List<Long> offer(Plan.NewRoute plan, String madeBy, Map<Long, String> candidates, Leases.Held held) {
         Instant now = clock.instant();
         if (couriers.change(plan.courierId(), plan.version(), now).isEmpty()) {
             return List.of();
         }
+        Set<Long> kept = leases.keep(plan.orders(), held);
         Route route = plan.route();
         List<Long> offered = new ArrayList<>();
         for (long order : plan.orders().stream().sorted().toList()) {
-            if (orders.change(order, OrderState.PLACED, OrderState.OFFERED)) {
+            if (kept.contains(order) && orders.change(order, OrderState.PLACED, OrderState.OFFERED)) {
                 offered.add(order);
             } else {
                 route = route.without(order);
@@ -105,25 +112,36 @@ class DispatchService {
         return List.copyOf(offered);
     }
 
-    /** The courier takes all orders of the offer. The same answer again changes nothing. */
+    /**
+     * The courier takes all orders of the offer. The same answer again changes nothing.
+     *
+     * @return whether this is the first answer
+     */
     @Transactional
-    void accept(long id, String courier) {
+    boolean accept(long id, String courier) {
         OfferRow offer = answerable(id, courier, Answer.ACCEPTED);
         if (offer.answer() == Answer.ACCEPTED) {
-            return;
+            return false;
         }
         offer.orders().forEach(order -> move(order, OrderState.OFFERED, OrderState.ASSIGNED));
         offers.close(id, Answer.ACCEPTED);
+        return true;
     }
 
-    /** The courier takes none of them. They go to somebody else. */
+    /**
+     * The courier takes none of them. They go to somebody else.
+     *
+     * @return whether this is the first answer
+     */
     @Transactional
-    void reject(long id, String courier, @Nullable String note) {
+    boolean reject(long id, String courier, @Nullable String note) {
         OfferRow offer = answerable(id, courier, Answer.REJECTED);
-        if (offer.answer() == null) {
-            takeBack(couriers.find(courier).orElseThrow(), offer.orders(), Ending.REJECTED, note);
-            offers.close(id, Answer.REJECTED);
+        if (offer.answer() != null) {
+            return false;
         }
+        takeBack(couriers.find(courier).orElseThrow(), offer.orders(), Ending.REJECTED, note);
+        offers.close(id, Answer.REJECTED);
+        return true;
     }
 
     /** Locks the courier and finds the offer, open or with the same answer already. */
@@ -213,17 +231,22 @@ class DispatchService {
         routes.replace(courier, after);
     }
 
-    /** The recipient has the order. The same report again changes nothing. */
+    /**
+     * The recipient has the order. The same report again changes nothing.
+     *
+     * @return whether this is the first report
+     */
     @Transactional
-    void delivered(long order, String courier) {
+    boolean delivered(long order, String courier) {
         CourierRow row = courier(couriers.change(courier), courier);
         if (state(order, courier) == OrderState.DELIVERED) {
-            return;
+            return false;
         }
         Route after = routes.of(row).without(order);
         move(order, OrderState.PICKED_UP, OrderState.DELIVERED);
         routes.end(order, Ending.DELIVERED, null);
         routes.replace(courier, after);
+        return true;
     }
 
     /**

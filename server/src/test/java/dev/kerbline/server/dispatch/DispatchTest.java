@@ -13,6 +13,7 @@ import dev.kerbline.server.Api;
 import dev.kerbline.server.City;
 import dev.kerbline.server.Infrastructure;
 import dev.kerbline.server.IntegrationTest;
+import dev.kerbline.server.zones.Leases;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,6 +35,9 @@ class DispatchTest {
 
     @Autowired
     City city;
+
+    @Autowired
+    Leases leases;
 
     @Autowired
     Planner planner;
@@ -155,7 +159,8 @@ class DispatchTest {
         for (int i = 0; i < 4; i++) {
             city.place(4);
         }
-        Snapshot snapshot = snapshots.read();
+        Leases.Held held = leases.renew();
+        Snapshot snapshot = snapshots.read(held.zones());
         Plan plan = strategy.plan(snapshot, travel, Budget.of(1, 100));
         assertThat(plan.routes()).hasSizeGreaterThan(0);
 
@@ -180,11 +185,11 @@ class DispatchTest {
         long takenBack = twoOrders.orders().getFirst();
         api.admin().post("/v1/orders/" + takenBack + "/cancel", null).expect(200);
 
-        assertThat(dispatch.offer(ofFirst, "test", Map.of())).isEmpty();
-        assertThat(dispatch.offer(twoOrders, "test", Map.of()))
+        assertThat(dispatch.offer(ofFirst, "test", Map.of(), held)).isEmpty();
+        assertThat(dispatch.offer(twoOrders, "test", Map.of(), held))
                 .containsExactly(twoOrders.orders().getLast());
         assertThat(courier(second).path("stops").values()).hasSize(2);
-        assertThat(dispatch.offer(twoOrders, "test", Map.of())).isEmpty();
+        assertThat(dispatch.offer(twoOrders, "test", Map.of(), held)).isEmpty();
     }
 
     private static Plan.NewRoute route(Plan plan, String courier) {

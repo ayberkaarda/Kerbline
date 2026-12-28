@@ -1,6 +1,7 @@
 package dev.kerbline.server.dispatch;
 
 import dev.kerbline.server.web.ApiException;
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -41,10 +42,12 @@ class OfferController {
 
     private final DispatchService dispatch;
     private final OfferStore offers;
+    private final MeterRegistry metrics;
 
-    OfferController(DispatchService dispatch, OfferStore offers) {
+    OfferController(DispatchService dispatch, OfferStore offers, MeterRegistry metrics) {
         this.dispatch = dispatch;
         this.offers = offers;
+        this.metrics = metrics;
     }
 
     @GetMapping
@@ -57,14 +60,20 @@ class OfferController {
     /** All its orders. The same answer again changes nothing. */
     @PostMapping("/accept")
     OfferView accept(@PathVariable long id, @Valid @RequestBody AcceptRequest request) {
-        dispatch.accept(id, request.courierId());
+        count(dispatch.accept(id, request.courierId()), OfferStore.Answer.ACCEPTED);
         return offer(id);
     }
 
     /** The courier is not asked for these orders again for a while. */
     @PostMapping("/reject")
     OfferView reject(@PathVariable long id, @Valid @RequestBody RejectRequest request) {
-        dispatch.reject(id, request.courierId(), request.note());
+        count(dispatch.reject(id, request.courierId(), request.note()), OfferStore.Answer.REJECTED);
         return offer(id);
+    }
+
+    private void count(boolean isFirst, OfferStore.Answer answer) {
+        if (isFirst) {
+            metrics.counter("kerbline.offers", "answer", answer.name()).increment();
+        }
     }
 }

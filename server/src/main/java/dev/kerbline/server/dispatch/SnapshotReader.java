@@ -9,6 +9,8 @@ import dev.kerbline.server.orders.OrderRow;
 import dev.kerbline.server.orders.OrderStore;
 import dev.kerbline.server.positions.Whereabouts;
 import dev.kerbline.server.web.ApiException;
+import dev.kerbline.server.zones.Zone;
+import dev.kerbline.server.zones.ZoneSettings;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.HashMap;
@@ -31,6 +33,7 @@ class SnapshotReader {
     private final OfferStore offers;
     private final PlanningSettings settings;
     private final OfferSettings offerSettings;
+    private final ZoneSettings zoneSettings;
     private final Clock clock;
 
     SnapshotReader(
@@ -41,6 +44,7 @@ class SnapshotReader {
             OfferStore offers,
             PlanningSettings settings,
             OfferSettings offerSettings,
+            ZoneSettings zoneSettings,
             Clock clock) {
         this.orders = orders;
         this.couriers = couriers;
@@ -49,16 +53,20 @@ class SnapshotReader {
         this.offers = offers;
         this.settings = settings;
         this.offerSettings = offerSettings;
+        this.zoneSettings = zoneSettings;
         this.clock = clock;
     }
 
     /**
-     * One state of the database. Couriers who were not heard of for too long, or have not answered yet, are not in it.
+     * One state of the database, for some zones. An order whose promise can still be kept is brought by somebody in its
+     * zone or near it. One that has waited in vain may go to anybody.
+     *
+     * <p>Couriers who were not heard of for too long, or have not answered yet, are not in it.
      */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-    Snapshot read() {
+    Snapshot read(Set<String> zones) {
         Instant now = clock.instant();
-        List<OrderRow> rows = orders.open(now.plus(settings.horizon()), settings.orders());
+        List<OrderRow> rows = orders.open(zones, now.plus(settings.horizon()), settings.orders());
         if (rows.isEmpty()) {
             return new Snapshot(now, List.of(), List.of());
         }
@@ -68,12 +76,17 @@ class SnapshotReader {
                 .map(row -> new OpenOrder(row.order(), hasWaited(row, now), refusals.getOrDefault(row.id(), Set.of())))
                 .toList();
         Set<String> asked = offers.open().keySet();
-        return new Snapshot(
-                now,
-                open,
-                located(couriers.onDuty(now).stream()
-                        .filter(courier -> !asked.contains(courier.id()))
-                        .toList()));
+        List<Courier> free = located(couriers.onDuty(now).stream()
+                .filter(courier -> !asked.contains(courier.id()))
+                .toList());
+        if (open.stream().noneMatch(OpenOrder::mayBeLate)) {
+            List<Zone> near = zones.stream().map(Zone::of).toList();
+            free = free.stream()
+                    .filter(courier ->
+                            near.stream().anyMatch(zone -> zone.metersTo(courier.place()) <= zoneSettings.reach()))
+                    .toList();
+        }
+        return new Snapshot(now, open, free);
     }
 
     /** All couriers with a fresh place, for a look at what they have already. */

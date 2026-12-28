@@ -893,6 +893,36 @@
         }
       }
     },
+    "/v1/zones" : {
+      "get" : {
+        "tags" : [
+          "zone-controller"
+        ],
+        "operationId" : "zones",
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ZonesView"
+                }
+              }
+            }
+          },
+          "default" : {
+            "description" : "The request was refused",
+            "content" : {
+              "application/problem+json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/tracking/{token}" : {
       "get" : {
         "tags" : [
@@ -2115,6 +2145,81 @@
         },
         "required" : [
           "endsAt"
+        ]
+      },
+      "ZoneView" : {
+        "type" : "object",
+        "properties" : {
+          "id" : {
+            "type" : "string"
+          },
+          "south" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "west" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "north" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "east" : {
+            "type" : "number",
+            "format" : "double"
+          },
+          "instance" : {
+            "type" : [
+              "string",
+              "null"
+            ]
+          },
+          "heldUntil" : {
+            "type" : [
+              "string",
+              "null"
+            ],
+            "format" : "date-time"
+          },
+          "epoch" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "waiting" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "active" : {
+            "type" : "integer",
+            "format" : "int32"
+          }
+        },
+        "required" : [
+          "active",
+          "east",
+          "epoch",
+          "heldUntil",
+          "id",
+          "instance",
+          "north",
+          "south",
+          "waiting",
+          "west"
+        ]
+      },
+      "ZonesView" : {
+        "type" : "object",
+        "properties" : {
+          "items" : {
+            "type" : "array",
+            "items" : {
+              "$ref" : "#/components/schemas/ZoneView"
+            }
+          }
+        },
+        "required" : [
+          "items"
         ]
       },
       "Orders" : {

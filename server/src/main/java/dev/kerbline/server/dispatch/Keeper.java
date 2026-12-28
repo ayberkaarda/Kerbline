@@ -70,6 +70,8 @@ class Keeper {
         for (OfferStore.OfferRow offer : offers.expired(clock.instant())) {
             dispatch.expire(offer);
             count(Ending.EXPIRED, offer.orders().size());
+            metrics.counter("kerbline.offers", "answer", OfferStore.Answer.EXPIRED.name())
+                    .increment();
         }
     }
 
