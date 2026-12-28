@@ -32,7 +32,8 @@ flowchart LR
 | Module | What it is |
 | --- | --- |
 | `domain` | Orders, routes and positions. Compiles against the JDK alone |
-| `planning` | Strategies, timetables and travel times. Also needs no framework ([ADR-0002](adr/0002-a-modular-monolith.md)) |
+| `geo` | The index of couriers, the streets and travel times. Compiles against the JDK alone ([ADR-0006](adr/0006-an-index-of-our-own.md), [ADR-0007](adr/0007-travel-times-on-streets.md)) |
+| `planning` | Strategies and timetables. Also needs no framework ([ADR-0002](adr/0002-a-modular-monolith.md)) |
 | `server` | The API, the positions and the planning rounds |
 
 ## States of an order
@@ -59,6 +60,12 @@ An order that is on board cannot be cancelled and goes to nobody else.
 3. Store the new route of each courier, if the courier has not changed since step 1.
 
 A round begins a second after the last one ended.
+
+## How long a ride takes
+
+The streets of Ljubljana come with the program, as a file that `scripts/roads` makes from OpenStreetMap. Every ride ends at a stop, so the ways from everywhere to a stop are found once and then looked up ([ADR-0007](adr/0007-travel-times-on-streets.md)). `GET /v1/orders/{id}/estimate` says when the recipient gets the order, from the last place of the courier and all stops before, and `GET /v1/couriers/{id}/path` gives the line to draw.
+
+Places that are not on the map get the straight line, made longer by a third.
 
 ## When something fails
 
