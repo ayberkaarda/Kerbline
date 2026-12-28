@@ -164,7 +164,10 @@ final class Simulation implements Rider.Listener {
             return;
         }
         Snapshot snapshot = new Snapshot(now, List.of(), couriers(now));
-        for (Rescue.Behind behind : Rescue.find(snapshot, movable, BEHIND, travel, Budget.of(1, iterations))) {
+        Map<Long, Set<String>> refusals =
+                movable.stream().collect(Collectors.toMap(order -> order, order -> refusals(order, now)));
+        for (Rescue.Behind behind :
+                Rescue.find(snapshot, movable, refusals, BEHIND, travel, Budget.of(1, iterations))) {
             Progress order = orders.get(behind.order());
             Rider rider = riders.get(behind.courierId());
             rider.change(rider.route().without(behind.order()), now);

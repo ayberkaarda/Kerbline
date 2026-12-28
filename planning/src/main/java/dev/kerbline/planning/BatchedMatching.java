@@ -20,7 +20,7 @@ public final class BatchedMatching implements Strategy {
     @Override
     public Plan plan(Snapshot snapshot, TravelTimes travel, Budget budget) {
         Routing routing = new Routing(snapshot, travel);
-        int[][] nearest = routing.nearest();
+        Routing.Nearby[] nearest = routing.nearest();
         int[][] routes = new int[routing.couriers()][];
         for (int c = 0; c < routes.length; c++) {
             routes[c] = routing.present(c);
@@ -49,7 +49,7 @@ public final class BatchedMatching implements Strategy {
 
     private static double[][] costs(
             Routing routing,
-            int[][] nearest,
+            Routing.Nearby[] nearest,
             int[][] routes,
             Routing.Insertion[][] insertions,
             boolean[] isDone,
@@ -60,13 +60,12 @@ public final class BatchedMatching implements Strategy {
             if (isDone[o]) {
                 continue;
             }
-            int asked = 0;
             boolean isPossible = false;
-            for (int courier : nearest[o]) {
-                if ((asked >= CANDIDATES && isPossible) || budget.isOver()) {
+            for (int asked = 0; (asked < CANDIDATES || !isPossible) && !budget.isOver(); asked++) {
+                int courier = nearest[o].get(asked);
+                if (courier < 0) {
                     break;
                 }
-                asked++;
                 Routing.Insertion insertion = insertions[o][courier];
                 if (insertion == null) {
                     insertion = routing.insertion(courier, routes[courier], o);

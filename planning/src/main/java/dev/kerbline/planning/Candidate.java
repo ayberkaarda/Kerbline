@@ -49,7 +49,7 @@ public record Candidate(
         Routing routing = new Routing(snapshot, travel);
         List<Candidate> candidates = new ArrayList<>();
         for (int c = 0; c < routing.couriers(); c++) {
-            candidates.add(of(snapshot, routing, c, routing.present(c), 0, false));
+            candidates.add(trial(snapshot, routing, c, routing.present(c), 0));
         }
         candidates.sort(BEST_FIRST);
         return List.copyOf(candidates);
@@ -77,7 +77,7 @@ public record Candidate(
             routes[courier] = routing.numbers(courier, route);
             route.orders().forEach(order -> courierOf.put(order, courier));
         }
-        int[][] nearest = routing.nearest();
+        Routing.Nearby[] nearest = routing.nearest();
         Map<Long, List<Candidate>> explained = new LinkedHashMap<>();
         for (int o = 0; o < routing.open(); o++) {
             Integer chosen = courierOf.get(snapshot.orders().get(o).order().id());
@@ -85,13 +85,16 @@ public record Candidate(
                 continue;
             }
             List<Candidate> candidates = new ArrayList<>();
-            candidates.add(of(snapshot, routing, chosen, Routing.remove(routes[chosen], o), o, true));
-            for (int c : nearest[o]) {
-                if (candidates.size() >= count) {
+            // As the plan has it. Some strategies do not take the cheapest place in the route.
+            Routing.Trial taken = routing.trial(chosen, Routing.remove(routes[chosen], o), routes[chosen]);
+            candidates.add(of(snapshot, routing, chosen, o, true, taken, Optional.of(routes[chosen])));
+            for (int i = 0; candidates.size() < count; i++) {
+                int c = nearest[o].get(i);
+                if (c < 0) {
                     break;
                 }
                 if (c != chosen) {
-                    candidates.add(of(snapshot, routing, c, routes[c], o, false));
+                    candidates.add(trial(snapshot, routing, c, routes[c], o));
                 }
             }
             candidates.sort(BEST_FIRST);
@@ -100,14 +103,25 @@ public record Candidate(
         return explained;
     }
 
-    private static Candidate of(
-            Snapshot snapshot, Routing routing, int number, int[] stops, int order, boolean isChosen) {
-        Courier courier = snapshot.couriers().get(number);
+    private static Candidate trial(Snapshot snapshot, Routing routing, int number, int[] stops, int order) {
         Routing.Trial trial = routing.trial(number, stops, order);
-        Obstacle obstacle =
-                trial.obstacle() == null && routing.isRefused(number, order) ? Obstacle.REFUSED : trial.obstacle();
         Optional<int[]> with =
                 trial.at().isPossible() ? Optional.of(Routing.insert(stops, order, trial.at())) : Optional.empty();
+        return of(snapshot, routing, number, order, false, trial, with);
+    }
+
+    /** @param with all stops of the courier with the order, if that is possible at all */
+    private static Candidate of(
+            Snapshot snapshot,
+            Routing routing,
+            int number,
+            int order,
+            boolean isChosen,
+            Routing.Trial trial,
+            Optional<int[]> with) {
+        Courier courier = snapshot.couriers().get(number);
+        Obstacle obstacle =
+                trial.obstacle() == null && routing.isRefused(number, order) ? Obstacle.REFUSED : trial.obstacle();
         return new Candidate(
                 courier.id(),
                 courier.version(),
