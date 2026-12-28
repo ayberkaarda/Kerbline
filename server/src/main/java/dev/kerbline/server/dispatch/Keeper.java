@@ -63,6 +63,10 @@ class Keeper {
         this.settings = settings;
         this.metrics = metrics;
         this.clock = clock;
+        // A rate needs to see the counter before it grows.
+        for (Ending why : List.of(Ending.EXPIRED, Ending.COURIER_LOST, Ending.FELL_BEHIND)) {
+            count(why, 0);
+        }
     }
 
     /** Closes offers that nobody has answered. */

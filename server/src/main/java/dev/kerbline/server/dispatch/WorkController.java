@@ -4,6 +4,7 @@ import dev.kerbline.server.access.Caller;
 import dev.kerbline.server.orders.OrderStore;
 import dev.kerbline.server.orders.OrderView;
 import dev.kerbline.server.web.ApiException;
+import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -52,6 +53,13 @@ class WorkController {
         this.dispatch = dispatch;
         this.orders = orders;
         this.metrics = metrics;
+        // A rate needs to see the counter before it grows.
+        deliveries(true);
+        deliveries(false);
+    }
+
+    private Counter deliveries(boolean isKept) {
+        return metrics.counter("kerbline.deliveries", "promise", isKept ? "kept" : "broken");
     }
 
     @PostMapping("/picked-up")
@@ -65,8 +73,7 @@ class WorkController {
         boolean isFirst = dispatch.delivered(id, request.courierId());
         OrderView order = order(id);
         if (isFirst) {
-            boolean isLate = Objects.requireNonNull(order.deliveredAt()).isAfter(order.dueUntil());
-            metrics.counter("kerbline.deliveries", "promise", isLate ? "broken" : "kept")
+            deliveries(!Objects.requireNonNull(order.deliveredAt()).isAfter(order.dueUntil()))
                     .increment();
         }
         return order;
