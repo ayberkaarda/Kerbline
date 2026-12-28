@@ -2,11 +2,14 @@ package dev.kerbline.planning;
 
 import dev.kerbline.domain.Order;
 import dev.kerbline.domain.Route;
+import dev.kerbline.geo.GridIndex;
+import dev.kerbline.geo.TravelTimes;
 import dev.kerbline.planning.Snapshot.Courier;
 import dev.kerbline.planning.Snapshot.OpenOrder;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,10 +32,14 @@ public final class NearestCourier implements Strategy {
                 .sorted(Comparator.comparing((OpenOrder open) -> open.order().dueUntil())
                         .thenComparingLong(open -> open.order().id()))
                 .toList();
+        Map<String, Courier> couriers = new HashMap<>();
+        GridIndex<String> index = snapshot.index();
+        snapshot.couriers().forEach(courier -> couriers.put(courier.id(), courier));
         for (OpenOrder open : urgentFirst) {
             Plan.NewRoute best = null;
             Duration leastLate = null;
-            for (Courier courier : nearestFirst(snapshot.couriers(), open.order())) {
+            for (GridIndex.Neighbour<String> near : index.nearest(open.order().pickup())) {
+                Courier courier = couriers.get(near.key());
                 Plan.NewRoute before = routes.get(courier.id());
                 Plan.NewRoute after = append(courier, before, open.order(), snapshot, travel);
                 if (after == null) {
@@ -53,14 +60,6 @@ public final class NearestCourier implements Strategy {
             }
         }
         return new Plan(List.copyOf(routes.values()));
-    }
-
-    private static List<Courier> nearestFirst(List<Courier> couriers, Order order) {
-        return couriers.stream()
-                .sorted(Comparator.comparingDouble(
-                                (Courier courier) -> courier.place().metersTo(order.pickup()))
-                        .thenComparing(Courier::id))
-                .toList();
     }
 
     /** The route with the order at the end, or null if it does not fit into the vehicle or the shift. */

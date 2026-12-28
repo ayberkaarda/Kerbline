@@ -4,6 +4,7 @@ import dev.kerbline.domain.Point;
 import dev.kerbline.domain.Route;
 import dev.kerbline.domain.Stop;
 import dev.kerbline.domain.Vehicle;
+import dev.kerbline.geo.TravelTimes;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
