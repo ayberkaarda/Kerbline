@@ -10,6 +10,9 @@ x-server: &server
     KERBLINE_DB_PASSWORD: ${KERBLINE_DB_APP_PASSWORD:-app-change-me}
     # Signs the links that recipients get.
     KERBLINE_TRACKING_SECRET: ${KERBLINE_TRACKING_SECRET:-demo-tracking-secret-change-me-01234}
+    # nearest, matching or insertion
+    KERBLINE_STRATEGY: ${KERBLINE_STRATEGY:-matching}
+    KERBLINE_KEEP_POSITIONS: ${KERBLINE_KEEP_POSITIONS:-24h}
     # Needs the profile below.
     KERBLINE_TELEMETRY: ${KERBLINE_TELEMETRY:-false}
     KERBLINE_TRACE_SHARE: ${KERBLINE_TRACE_SHARE:-0.1}
