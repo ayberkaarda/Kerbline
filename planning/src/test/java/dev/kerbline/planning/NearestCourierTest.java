@@ -6,6 +6,7 @@ import dev.kerbline.domain.Order;
 import dev.kerbline.domain.Point;
 import dev.kerbline.domain.Route;
 import dev.kerbline.domain.Vehicle;
+import dev.kerbline.geo.StraightLine;
 import dev.kerbline.planning.Snapshot.Courier;
 import dev.kerbline.planning.Snapshot.OpenOrder;
 import java.time.Duration;

@@ -1,9 +1,9 @@
 package dev.kerbline.server.dispatch;
 
+import dev.kerbline.geo.TravelTimes;
 import dev.kerbline.planning.Plan;
 import dev.kerbline.planning.Snapshot;
 import dev.kerbline.planning.Strategy;
-import dev.kerbline.planning.TravelTimes;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;

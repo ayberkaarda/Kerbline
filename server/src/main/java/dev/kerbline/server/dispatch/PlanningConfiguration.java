@@ -1,9 +1,13 @@
 package dev.kerbline.server.dispatch;
 
+import dev.kerbline.geo.RoadMap;
+import dev.kerbline.geo.RoadTimes;
+import dev.kerbline.geo.StraightLine;
+import dev.kerbline.geo.TravelTimes;
 import dev.kerbline.planning.NearestCourier;
-import dev.kerbline.planning.StraightLine;
 import dev.kerbline.planning.Strategy;
-import dev.kerbline.planning.TravelTimes;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.List;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -12,8 +16,13 @@ import org.springframework.context.annotation.Configuration;
 class PlanningConfiguration {
 
     @Bean
-    TravelTimes travelTimes() {
-        return new StraightLine();
+    TravelTimes travelTimes(PlanningSettings settings) throws IOException {
+        if (settings.map() == null) {
+            return new StraightLine();
+        }
+        try (InputStream file = settings.map().getInputStream()) {
+            return new RoadTimes(RoadMap.read(file), settings.stops());
+        }
     }
 
     @Bean

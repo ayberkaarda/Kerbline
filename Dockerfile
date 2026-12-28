@@ -3,6 +3,7 @@ WORKDIR /src
 COPY gradlew settings.gradle.kts build.gradle.kts gradle.properties *.lockfile ./
 COPY gradle gradle
 COPY domain domain
+COPY geo geo
 COPY planning planning
 COPY server server
 RUN --mount=type=cache,target=/root/.gradle,sharing=locked ./gradlew --no-daemon --console=plain :server:bootJar \

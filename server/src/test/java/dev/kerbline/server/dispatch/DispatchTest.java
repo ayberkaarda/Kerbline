@@ -4,10 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.kerbline.domain.Route;
+import dev.kerbline.geo.TravelTimes;
 import dev.kerbline.planning.Plan;
 import dev.kerbline.planning.Snapshot;
 import dev.kerbline.planning.Strategy;
-import dev.kerbline.planning.TravelTimes;
 import dev.kerbline.server.Api;
 import dev.kerbline.server.City;
 import dev.kerbline.server.Infrastructure;

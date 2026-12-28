@@ -1,4 +1,4 @@
-package dev.kerbline.planning;
+package dev.kerbline.geo;
 
 import dev.kerbline.domain.Point;
 import dev.kerbline.domain.Vehicle;

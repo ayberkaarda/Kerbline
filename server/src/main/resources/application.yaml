@@ -80,6 +80,10 @@ kerbline:
     horizon: 30m
     # Orders of one round, the most urgent first.
     orders: 200
+    # The streets. Empty means that every way is a straight line. scripts/roads makes such a file for another city.
+    map: ${KERBLINE_MAP:classpath:maps/ljubljana.roads.gz}
+    # The ways to so many stops are remembered, with about 100 KB for each.
+    stops: 1000
 
 server:
   port: 8080

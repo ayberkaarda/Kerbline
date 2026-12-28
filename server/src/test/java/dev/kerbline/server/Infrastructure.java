@@ -6,6 +6,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.test.context.DynamicPropertyRegistrar;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.kafka.KafkaContainer;
@@ -65,6 +66,11 @@ public class Infrastructure {
     /** For what the service itself may not do. */
     public static JdbcClient superuser() {
         return JdbcClient.create(new DriverManagerDataSource(POSTGRES.getJdbcUrl(), "postgres", "superuser"));
+    }
+
+    /** One session, for tables that only it can see. */
+    public static SingleConnectionDataSource superuserConnection() {
+        return new SingleConnectionDataSource(POSTGRES.getJdbcUrl(), "postgres", "superuser", true);
     }
 
     @Bean
