@@ -31,6 +31,9 @@ order=$(call POST /v1/orders "{\"reference\":\"$run\",\"size\":2,
   \"readyAt\":\"$(at now)\",\"dueFrom\":\"$(at now)\",\"dueUntil\":\"$(at '+40 minutes')\"}" | grep -o '^{"id":[0-9]*' | cut -d: -f2)
 eventually "a planning round finds the courier" \
   "call GET /v1/orders/$order | grep -q '\"state\":\"ASSIGNED\".*\"courierId\":\"$run\"'"
+call GET "/v1/orders/$order/estimate" | grep -q '"deliveryAt":"2'
+call GET "/v1/couriers/$run/path" | grep -q 'OpenStreetMap.*"isOnRoads":true'
+echo "ok: the arrival is known"
 call POST "/v1/orders/$order/picked-up" "{\"courierId\":\"$run\"}" | grep -q '"state":"PICKED_UP"'
 call POST "/v1/orders/$order/delivered" "{\"courierId\":\"$run\"}" | grep -q '"state":"DELIVERED"'
 call POST "/v1/couriers/$run/end-shift" | grep -q '"onDuty":false.*"stops":\[\]'

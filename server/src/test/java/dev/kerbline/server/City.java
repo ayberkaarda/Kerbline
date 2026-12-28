@@ -44,7 +44,7 @@ public class City {
 
     public long place(int size) {
         return api.admin()
-                .post("/v1/orders", order(size, Duration.ofMinutes(45)))
+                .post("/v1/orders", order(size, Duration.ofMinutes(90)))
                 .expect(201)
                 .body()
                 .path("id")
