@@ -27,7 +27,7 @@ English | [Türkçe](README.tr.md)
 - **An instance dies, and no order is stuck.** Instances share the city by leases. In twelve kills, an order in the zone of the dead one had an offer after 10.6 seconds in the median and 22.4 at worst ([ADR-0014](docs/adr/0014-zones-and-leases.md)).
 - **A courier index of our own.** The 10 nearest of 10,000 moving couriers in 23 microseconds, compared with PostGIS ([ADR-0006](docs/adr/0006-an-index-of-our-own.md)).
 - **Real streets.** Travel times come from the road network of Ljubljana, which ships with the program ([ADR-0007](docs/adr/0007-travel-times-on-streets.md)).
-- **Three strategies on the same ten days.** Planning whole routes brought 92.7 % of the orders in time, the nearest courier 88.4 %. For small cases there is a comparison with the exact optimum ([docs/strategies.md](docs/strategies.md)).
+- **Three strategies on the same ten days.** Planning whole routes brought 94.5 % of the orders in time, the nearest courier 89.3 %. For small cases there is a comparison with the exact optimum ([docs/strategies.md](docs/strategies.md)).
 - **Phones are not trusted.** Positions that come late, twice, in the wrong order or from the other end of the city are recognized ([ADR-0004](docs/adr/0004-where-couriers-are.md)).
 
 ## Demo
@@ -231,8 +231,8 @@ The strategies on ten simulated days with 300 orders each and 30 couriers:
 
 | Strategy | In time | Kilometers for an order |
 |---|---:|---:|
-| Nearest courier | 88.4 % | 4.52 |
-| Batched matching (default) | 92.7 % | 3.53 |
+| Nearest courier | 89.3 % | 4.47 |
+| Batched matching (default) | 94.5 % | 3.50 |
 | Insertion with local search | 93.3 % | 3.51 |
 
 These days are invented. They compare the strategies with each other and do not predict how a real city would do: [docs/strategies.md](docs/strategies.md).
@@ -264,6 +264,7 @@ Every pull request has to pass these jobs:
 
 - The keys and passwords in `docker-compose.yml` are examples. Do not use them anywhere else.
 - The console of the demo stack hands out the example key. Set `KERBLINE_SAMPLE_KEY` to an empty value to stop that.
+- A key for shops is good for the orders of all shops. It belongs to the system of the operator and not to a single shop.
 - Positions are personal data. Raw readings are deleted after a day, and a recipient sees a courier only while the own order is on the way.
 - The service runs with a database role that cannot change the tables. Migrations run in a process of their own with another role.
 - Compose publishes the ports only on the loopback address. Health and metrics are on a separate port that is not published. Put TLS in front of the service, because keys travel in a header.

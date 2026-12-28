@@ -38,7 +38,8 @@ Nobody had to restart the server. The times are from one run.
 |       8 |           81,766/s |      9.3 ms |     16.7 ms |   17.6 ms |   42.0 ms |
 |      16 |          114,892/s |     11.7 ms |     48.9 ms |   81.3 ms |  221.4 ms |
 
-- All 3.4 million positions were believed. Positions that are dropped would be less work, so the tool only makes moves that are possible.
+- All 3.4 million positions were believed, as the server counts them (`kerbline_positions_total`). The tool itself only sees that they were taken. Positions that are dropped would be less work, so the tool only makes moves that are possible.
+- The delay is measured one position after the other. While one is stuck, the tool sends no other, so a short stall counts once, and the p99 of phones that go on sending would be higher.
 - With 16 senders the delay grows: the instance is close to what it can do here. The first line includes the time in which the server had just started.
 - 10,000 couriers who send every 5 seconds are 2,000 positions a second. Real phones send one position in a request, not 100, and that costs more per position. This was not measured.
 - The runs are short. They say nothing about hours of load.

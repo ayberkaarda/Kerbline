@@ -25,7 +25,7 @@ An order leaves its courier only for one of these reasons:
 
 **Silence of many is not their fault.** If more than half of the couriers on duty are silent, or this instance could not read from Redis in the last 30 seconds, nobody loses anything for being lost.
 
-The order goes back to the ones without a courier, and the next round plans it like any other. In the simulator, helping those who have fallen behind brings three to six of a hundred orders more in time ([strategies.md](../strategies.md)).
+The order goes back to the ones without a courier, and the next round plans it like any other. In the simulator, helping those who have fallen behind brings three to ten of a hundred orders more in time ([strategies.md](../strategies.md)).
 
 ## Alternatives
 
