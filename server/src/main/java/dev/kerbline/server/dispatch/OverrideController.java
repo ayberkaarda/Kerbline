@@ -42,7 +42,14 @@ class OverrideController {
             boolean pin,
             @NotBlank @Size(max = 500) String reason) {}
 
-    record ReasonRequest(@NotBlank @Size(max = 500) String reason) {}
+    /**
+     * Something about the courier who has the order.
+     *
+     * @param courierId who that is, as far as the dispatcher knows. Without it, it does not matter who has it by now
+     */
+    record ReasonRequest(
+            @Nullable String courierId,
+            @NotBlank @Size(max = 500) String reason) {}
 
     /** Everybody on duty, the best one first. */
     record CandidatesView(long orderId, List<CandidateView> items) {}
@@ -91,20 +98,29 @@ class OverrideController {
     @PostMapping("/unassign")
     OrderView unassign(
             @PathVariable long id, @Valid @RequestBody ReasonRequest request, @AuthenticationPrincipal Caller caller) {
-        return retry(id, () -> dispatch.unassign(id, request.reason().strip(), caller.name()));
+        return retry(
+                id,
+                () -> dispatch.unassign(
+                        id, request.courierId(), request.reason().strip(), caller.name()));
     }
 
     /** From now on only a dispatcher takes it away from its courier. */
     @PostMapping("/pin")
     OrderView pin(
             @PathVariable long id, @Valid @RequestBody ReasonRequest request, @AuthenticationPrincipal Caller caller) {
-        return retry(id, () -> dispatch.pin(id, true, request.reason().strip(), caller.name()));
+        return retry(
+                id,
+                () -> dispatch.pin(
+                        id, request.courierId(), true, request.reason().strip(), caller.name()));
     }
 
     @PostMapping("/unpin")
     OrderView unpin(
             @PathVariable long id, @Valid @RequestBody ReasonRequest request, @AuthenticationPrincipal Caller caller) {
-        return retry(id, () -> dispatch.pin(id, false, request.reason().strip(), caller.name()));
+        return retry(
+                id,
+                () -> dispatch.pin(
+                        id, request.courierId(), false, request.reason().strip(), caller.name()));
     }
 
     private OrderView retry(long id, BooleanSupplier change) {

@@ -243,8 +243,16 @@ class OfferTest {
                 .containsExactly("PIN", "ASSIGN");
         assertThat(interventions.path(1).path("reason").asString()).isEqualTo("Waits at the door already");
 
+        for (String what : new String[] {"unpin", "pin", "unassign"}) {
+            assertThat(api.admin()
+                            .post("/v1/orders/" + order + "/" + what, Map.of("courierId", near, "reason", "Not theirs"))
+                            .problem(409))
+                    .as("the dispatcher means somebody else")
+                    .isEqualTo("changed");
+        }
+        assertThat(city.order(order).text("courierId")).isEqualTo(far);
         api.admin()
-                .post("/v1/orders/" + order + "/unpin", Map.of("reason", "No need"))
+                .post("/v1/orders/" + order + "/unpin", Map.of("courierId", far, "reason", "No need"))
                 .expect(200);
         api.admin()
                 .post("/v1/orders/" + order + "/unassign", Map.of("reason", "Their mistake"))

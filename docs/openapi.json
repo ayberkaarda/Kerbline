@@ -1741,6 +1741,9 @@
       "ReasonRequest" : {
         "type" : "object",
         "properties" : {
+          "courierId" : {
+            "type" : "string"
+          },
           "reason" : {
             "type" : "string",
             "maxLength" : 500,

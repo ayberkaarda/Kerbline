@@ -376,14 +376,16 @@ class DispatchService {
     /**
      * A dispatcher takes an order away from its courier.
      *
+     * @param seen who had it when the dispatcher looked. If that is somebody else now, nothing happens
      * @return false if somebody else got the order in this moment
      */
     @Transactional
-    boolean unassign(long order, String reason, String madeBy) {
+    boolean unassign(long order, @Nullable String seen, String reason, String madeBy) {
         Held held = hold(order, null);
         if (held == null) {
             return false;
         }
+        stillWith(seen, order, held);
         if (held.from() == null || held.state() == OrderState.PICKED_UP) {
             throw refused(order, held.state(), OrderState.PLACED);
         }
@@ -396,14 +398,16 @@ class DispatchService {
     /**
      * A dispatcher decides that an order stays with its courier, or that it need not any more.
      *
+     * @param seen who had it when the dispatcher looked. If that is somebody else now, nothing happens
      * @return false if somebody else got the order in this moment
      */
     @Transactional
-    boolean pin(long order, boolean pinned, String reason, String madeBy) {
+    boolean pin(long order, @Nullable String seen, boolean pinned, String reason, String madeBy) {
         Held held = hold(order, null);
         if (held == null) {
             return false;
         }
+        stillWith(seen, order, held);
         if (held.state() != OrderState.ASSIGNED || held.from() == null) {
             throw new ApiException(
                     HttpStatus.CONFLICT, "wrong_state", "Order %d is %s.".formatted(order, held.state()));
@@ -411,6 +415,15 @@ class DispatchService {
         routes.pin(order, pinned);
         interventions.add(order, held.from().id(), pinned ? Action.PIN : Action.UNPIN, reason, madeBy);
         return true;
+    }
+
+    private static void stillWith(@Nullable String seen, long order, Held held) {
+        if (seen != null && held.from() != null && !seen.equals(held.from().id())) {
+            throw new ApiException(
+                    HttpStatus.CONFLICT,
+                    "changed",
+                    "Courier %s does not have order %d any more.".formatted(seen, order));
+        }
     }
 
     @Transactional
