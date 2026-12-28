@@ -15,6 +15,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -22,6 +23,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.http.HttpMethod;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -57,6 +59,7 @@ class LiveTest {
         private final HttpClient client = HttpClient.newHttpClient();
         private final List<JsonNode> data = new CopyOnWriteArrayList<>();
         private final List<String> names = new CopyOnWriteArrayList<>();
+        private volatile boolean isOver;
 
         Events(String path, @Nullable String key) throws IOException, InterruptedException {
             HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path));
@@ -65,13 +68,18 @@ class LiveTest {
             }
             HttpResponse<Stream<String>> response = client.send(request.build(), HttpResponse.BodyHandlers.ofLines());
             assertThat(response.statusCode()).isEqualTo(200);
-            Thread.startVirtualThread(() -> response.body().forEach(line -> {
-                if (line.startsWith("event:")) {
-                    names.add(line.substring(6));
-                } else if (line.startsWith("data:")) {
-                    data.add(json.readTree(line.substring(5)));
-                }
-            }));
+            Thread.startVirtualThread(() -> {
+                response.body().forEach(this::read);
+                isOver = true;
+            });
+        }
+
+        private void read(String line) {
+            if (line.startsWith("event:")) {
+                names.add(line.substring(6));
+            } else if (line.startsWith("data:")) {
+                data.add(json.readTree(line.substring(5)));
+            }
         }
 
         /** Whether a message has this part. */
@@ -102,6 +110,11 @@ class LiveTest {
             await().until(() -> live.has("orders", "state", "OFFERED"));
             city.acceptAll();
             await().until(() -> live.has("orders", "state", "ASSIGNED"));
+            assertThat(live.has("orders", "pinned", "true")).isFalse();
+            api.admin()
+                    .post("/v1/orders/" + order + "/pin", Map.of("reason", "Regular customer"))
+                    .expect(200);
+            await().until(() -> live.has("orders", "pinned", "true"));
 
             JsonNode board = api.admin().get("/v1/board").expect(200).body();
             assertThat(board.path("orders").path(0).path("id").asLong()).isEqualTo(order);
@@ -133,7 +146,17 @@ class LiveTest {
             assertThat(live.last().path("courier").isNull()).isTrue();
 
             city.report(order, "picked-up", courier).expect(200);
-            await().until(() -> !live.last().path("courier").isNull());
+            assertThat(api.anybody()
+                            .get("/v1/tracking/" + token)
+                            .body()
+                            .path("courier")
+                            .isNull())
+                    .as("the last place is from before the pickup")
+                    .isTrue();
+            await().until(() -> {
+                city.see(courier, 46.0491);
+                return !live.last().path("courier").isNull();
+            });
             double before = live.last().path("courier").path("latitude").asDouble();
             city.see(courier, 46.0492);
             await().until(() -> live.last().path("courier").path("latitude").asDouble() != before);
@@ -142,9 +165,27 @@ class LiveTest {
             await().until(() -> live.last().path("state").asString().equals("DELIVERED"));
             assertThat(live.last().path("courier").isNull()).isTrue();
             assertThat(live.last().toString()).doesNotContain(courier).doesNotContain("Cinder Row");
+            clock.forward(Duration.ofHours(3));
+            await().until(() -> live.isOver);
         }
-        clock.forward(Duration.ofHours(3));
         assertThat(api.anybody().get("/v1/tracking/" + token).problem(410)).isEqualTo("over");
+    }
+
+    @Test
+    void aStreamEndsWithItsKey() throws Exception {
+        JsonNode key = api.admin()
+                .post("/v1/keys", Map.of("name", "for a day", "role", "READER"))
+                .expect(201)
+                .body();
+        try (Events admin = new Events("/v1/live", Infrastructure.ADMIN_KEY);
+                Events live = new Events("/v1/live", key.path("secret").asString())) {
+            await().until(() -> live.names.contains("ready"));
+            api.admin()
+                    .send(HttpMethod.DELETE, "/v1/keys/" + key.path("id").asString(), null)
+                    .expect(204);
+            await().until(() -> live.isOver);
+            assertThat(admin.isOver).isFalse();
+        }
     }
 
     @Test

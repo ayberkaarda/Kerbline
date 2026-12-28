@@ -114,6 +114,8 @@ kerbline:
     behind: 2m
   live:
     every: 1s
+    # A stream ends at most so long after its key was revoked.
+    keys: 10s
     # How many people may watch on one instance.
     dispatchers: 200
     recipients: 5000

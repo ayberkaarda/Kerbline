@@ -7,7 +7,7 @@ import java.util.Set;
 public enum Role {
     /** Watches. */
     READER,
-    /** Places orders and cancels them. */
+    /** Places orders and cancels them. The operator has one system for all its shops, so this key is for all orders. */
     SHOP,
     /** The service behind the app of the couriers: sends where they are and what they have done. */
     GATEWAY,

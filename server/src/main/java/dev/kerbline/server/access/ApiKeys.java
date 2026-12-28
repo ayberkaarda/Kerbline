@@ -2,13 +2,15 @@ package dev.kerbline.server.access;
 
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 @Repository
-class ApiKeys {
+public class ApiKeys {
 
     /** A key without its secret. */
     record KeyView(String id, String name, Role role, Instant createdAt) {}
@@ -56,6 +58,14 @@ class ApiKeys {
                         Role.valueOf(rs.getString("role")),
                         rs.getObject("created_at", OffsetDateTime.class).toInstant()))
                 .list();
+    }
+
+    /** Which of these keys work. */
+    public Set<String> working(Collection<String> ids) {
+        return jdbc.sql("select id from api_key where id in (:ids) and revoked_at is null")
+                .param("ids", ids)
+                .query(String.class)
+                .set();
     }
 
     /** Makes others who want to change keys wait, so that the last one for admins stays. */

@@ -10,7 +10,7 @@ Dispatchers look at a map all day. Any instance can change an order, and the bro
 
 **The database says what has changed.** Triggers send the number of the order or the ID of the courier with `NOTIFY`. That is part of the transaction: nobody hears of a change that was rolled back, and no code can forget to tell. Every instance listens on a connection of its own.
 
-**A message says which, not what.** Each instance collects them for a second and reads the orders and couriers once for all who watch, so ten dispatchers cost as much as one. Positions come from the memory that planning uses.
+**A message says which, not what.** Each instance collects them for a second and reads the orders and couriers once for all who watch, so ten dispatchers cost as much as one. Every ten seconds it also asks whether their keys still work, and ends the streams of those that do not. Positions come from the memory that planning uses.
 
 **Missing something is normal.** `NOTIFY` does not repeat what was said while nobody listened. After each new connection to the database the stream says `ready` again, and the browser loads the board. It does the same after its own connection was gone, so nothing has to be numbered or kept.
 

@@ -1,6 +1,7 @@
 package dev.kerbline.server.live;
 
 import dev.kerbline.geo.TravelTimes;
+import dev.kerbline.server.access.Caller;
 import dev.kerbline.server.dispatch.CourierView;
 import dev.kerbline.server.dispatch.CourierViews;
 import dev.kerbline.server.orders.OrderStore;
@@ -12,6 +13,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -21,9 +23,6 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 /** What is going on now, for the people who run the day. */
 @RestController
 class LiveController {
-
-    /** More than one city can have open at a time. */
-    private static final int MOST_ORDERS = 2_000;
 
     /**
      * All of it.
@@ -55,11 +54,14 @@ class LiveController {
         return new BoardView(
                 clock.instant(),
                 travel.source(),
-                orders.active(MOST_ORDERS).stream().map(OrderView::of).toList(),
+                orders.active().stream().map(OrderView::of).toList(),
                 couriers.working());
     }
 
-    /** What changes, as server-sent events. Load the board after each {@code ready}. */
+    /**
+     * What changes, as server-sent events. Load the board after each {@code ready}. The stream ends soon after the key was
+     * revoked.
+     */
     @ApiResponse(
             responseCode = "200",
             description =
@@ -67,7 +69,7 @@ class LiveController {
                             + "has {orders, couriers}: all of them that are new or different, in the form of the board.",
             content = @Content(mediaType = MediaType.TEXT_EVENT_STREAM_VALUE, schema = @Schema(type = "string")))
     @GetMapping(path = "/v1/live", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    SseEmitter live() {
-        return feed.watchAll();
+    SseEmitter live(@AuthenticationPrincipal Caller caller) {
+        return feed.watchAll(caller.keyId());
     }
 }

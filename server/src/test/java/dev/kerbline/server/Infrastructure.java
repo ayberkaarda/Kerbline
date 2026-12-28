@@ -128,6 +128,7 @@ public class Infrastructure {
             registry.add("kerbline.live.secret", () -> "test-secret-0123456789-0123456789-0123");
             registry.add("kerbline.positions.reload", () -> "500ms");
             registry.add("kerbline.live.every", () -> "100ms");
+            registry.add("kerbline.live.keys", () -> "200ms");
             registry.add("kerbline.positions.partitions", () -> "3");
         };
     }
