@@ -1,0 +1,76 @@
+.live-map {
+  width: 100%;
+  aspect-ratio: 6400 / 3720;
+  max-height: max(420px, 72dvh);
+}
+.pin.under {
+  z-index: 3;
+}
+.pin.courier {
+  z-index: 5;
+}
+.pin.stop-pin {
+  z-index: 6;
+}
+.pin.on-top {
+  z-index: 7;
+}
+.stop-dot,
+.sign-foot,
+.risk-mark {
+  display: block;
+  border-radius: 50%;
+}
+.stop-dot {
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--white);
+  background: var(--way);
+}
+.sign-foot {
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid var(--asphalt);
+  border-radius: 3px;
+  background: var(--yellow);
+}
+/* Filled is late, a ring is tight, dashes are unknown. The words next to it say the same. */
+.risk-mark {
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--white);
+  background: var(--brick);
+}
+.risk-mark.tight {
+  border: 3px solid var(--brick);
+  background: var(--white);
+}
+.risk-mark.lost {
+  border: 2px dashed var(--asphalt);
+  background: var(--white);
+}
+.stop-number.on-map {
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--white);
+}
+@media (max-width: 45rem) {
+  .live-map {
+    aspect-ratio: auto;
+    height: 280px;
+    max-height: none;
+    --mark: 22px;
+  }
+  .live-map .legend {
+    display: none;
+  }
+  .stop-number.on-map {
+    width: 19px;
+    height: 19px;
+    font-size: 0.6875rem;
+  }
+  .risk-mark {
+    width: 13px;
+    height: 13px;
+  }
+}
