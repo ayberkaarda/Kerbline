@@ -69,7 +69,7 @@ function Connection(): ReactNode {
   const lost = status.name === 'lost' || status.name === 'refused';
   return (
     <div className="header-state">
-      <p role="status" className={lost ? 'header-lost' : ''}>
+      <p role="status" className={lost || status.name === 'loading' ? 'header-lost' : ''}>
         {status.name === 'lost' && (
           <>
             <b>Connection lost.</b>
@@ -79,7 +79,13 @@ function Connection(): ReactNode {
           </>
         )}
         {status.name === 'refused' && <b>{status.reason}</b>}
-        {!lost && sample && 'Sample data'}
+        {status.name === 'loading' && (
+          <>
+            <b>Loading again.</b>
+            <span> What you see may be out of date.</span>
+          </>
+        )}
+        {(status.name === 'live' || status.name === 'starting') && sample && 'Sample data'}
       </p>
       {lost && (
         <button type="button" className="text-button" onClick={live.retry}>

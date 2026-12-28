@@ -6,6 +6,8 @@ export type Status =
   /** Before the first board. */
   | { name: 'starting' }
   | { name: 'live' }
+  /** The server has missed something, so everything is loaded again. Until then the board may be out of date. */
+  | { name: 'loading'; since: number }
   /** The board is as it was at `since`, by the clock of the server. */
   | { name: 'lost'; reason: string; retryAt: number; since: number | null }
   /** Asking again would get the same answer. */
@@ -16,6 +18,8 @@ export interface LiveState {
   board: Board | null;
   /** Milliseconds that the clock of the server is ahead of this one. */
   ahead: number;
+  /** How often the whole board has been loaded. Something may have happened before that and left no trace in it. */
+  loads: number;
 }
 
 export interface Live {
@@ -41,7 +45,7 @@ const LONGEST_WAIT = 15_000;
  * top. That may be a moment older than the board, but then the server sends the newer state right after it.
  */
 export function createLive(listen: Listen, load: () => Promise<BoardView>): Live {
-  let state: LiveState = { status: { name: 'starting' }, board: null, ahead: 0 };
+  let state: LiveState = { status: { name: 'starting' }, board: null, ahead: 0, loads: 0 };
   let running: AbortController | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let failures = 0;
@@ -61,6 +65,9 @@ export function createLive(listen: Listen, load: () => Promise<BoardView>): Live
     if (name === 'ready') {
       const waiting: Changes[] = [];
       early = waiting;
+      if (state.status.name === 'live') {
+        set({ status: { name: 'loading', since: Date.now() + state.ahead } });
+      }
       const view = await load();
       // Another `ready` came meanwhile, or the connection is gone.
       if (mine !== running || early !== waiting) return;
@@ -71,6 +78,7 @@ export function createLive(listen: Listen, load: () => Promise<BoardView>): Live
         status: { name: 'live' },
         board: waiting.reduce(changed, { ...fromView(view), over: state.board?.over ?? new Map() }),
         ahead: Date.parse(view.at) - Date.now(),
+        loads: state.loads + 1,
       });
     } else if (name === 'changes') {
       const changes = JSON.parse(data) as Changes;
