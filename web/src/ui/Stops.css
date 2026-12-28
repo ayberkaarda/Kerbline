@@ -1,0 +1,49 @@
+.stops {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.stops li {
+  display: grid;
+  grid-template-columns: 24px 46px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+.stop-number {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  background: var(--damson);
+  color: var(--white);
+  font-size: 0.875rem;
+  line-height: 0.875rem;
+  font-weight: 700;
+}
+.stop-number.pickup {
+  border-radius: 5px;
+}
+.stop-number.dropoff {
+  border-radius: 50%;
+}
+.stop-time {
+  font-weight: 600;
+}
+.stop-what {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.stop-what a {
+  color: inherit;
+  font-weight: 700;
+  text-decoration-color: var(--way);
+  text-underline-offset: 3px;
+}
+.stop-what a:hover {
+  text-decoration-color: currentColor;
+}
+.stop-what b {
+  font-weight: 600;
+}
