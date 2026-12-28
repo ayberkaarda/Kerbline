@@ -27,6 +27,8 @@ final class RoadNetwork {
     private static final double WALKING = 1.4;
 
     private static final double CELL_DEGREES = 0.0015;
+
+    private static final double NEAR_A_POLE = 85;
     private static final double METERS_PER_DEGREE = new Point(0, 0).metersTo(new Point(1, 0));
     private static final int UNREACHABLE = Integer.MAX_VALUE;
 
@@ -248,6 +250,10 @@ final class RoadNetwork {
 
     /** The nearest place on a street, if there is one near enough. */
     Optional<OnRoad> snap(Point place) {
+        if (Math.abs(place.latitude()) > NEAR_A_POLE) {
+            // The rings would become so narrow that the search has no end, and there are no streets.
+            return Optional.empty();
+        }
         int row = cell(place.latitude());
         int column = cell(place.longitude());
         double narrow = Math.cos(Math.toRadians(place.latitude()));
