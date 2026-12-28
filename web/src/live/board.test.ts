@@ -69,6 +69,19 @@ describe('orders at risk', () => {
       ['lost', 4],
     ]);
   });
+  it('are measured by the second, and not by the minutes of a clock', () => {
+    // From 12:00:59 until 12:05:00 a clock counts five minutes, but it is a second more than four.
+    const kinds = (arrives: string) =>
+      atRisk(
+        fromView({
+          orders: [order({ ...assigned(1, 'K-01'), dueUntil: '2026-12-28T12:05:00Z' })],
+          couriers: [courier({ id: 'K-01', stops: [stop('DROPOFF', 0, { orderId: 1, beginsAt: arrives })] })],
+        }),
+        now,
+      ).map(({ kind }) => kind);
+    expect(kinds('2026-12-28T12:00:59Z')).toEqual(['tight']);
+    expect(kinds('2026-12-28T12:00:00Z')).toEqual([]);
+  });
   it('are not those that are only offered', () => {
     const asked = { ...riding('K-03', 3, 33), offer: { id: 1, orderIds: [3], expiresAt: at(1) } };
     expect(atRisk(fromView({ orders: [assigned(3, 'K-03')], couriers: [asked] }), now)).toEqual([]);
