@@ -1,0 +1,81 @@
+# Architecture
+
+Kerbline gives delivery orders to moving couriers and keeps the times that recipients were promised. This document says how it is built. The reasons for each decision are in [adr](adr).
+
+## What it promises
+
+1. **An order has at most one courier, and no courier carries more than what fits.** The domain and the database both refuse anything else ([ADR-0001](adr/0001-postgresql-is-the-truth.md)).
+2. **A plan never overwrites what has happened meanwhile.** Only the parts that do not fit any more are dropped ([ADR-0003](adr/0003-plan-first-check-later.md)).
+3. **Nobody is planned with a place that is older than a minute** ([ADR-0004](adr/0004-where-couriers-are.md)).
+4. **No order waits forever.** If nobody can keep the promise, it is brought late ([ADR-0005](adr/0005-late-is-better-than-never.md)).
+
+## Parts
+
+```mermaid
+flowchart LR
+    shop[shops] -- orders --> api
+    phones[phones of the couriers] -- "positions, pickups, drop-offs" --> api
+    subgraph server [server, any number of instances]
+        api[API]
+        judge[judges positions]
+        places[places in memory]
+        planner[planner]
+        api ~~~ judge
+        places --> planner
+    end
+    api -- positions --> kafka[(Kafka)] --> judge
+    judge -- "last places, news" --> redis[(Redis)] --> places
+    api <--> postgres[(PostgreSQL)]
+    planner -- "snapshot, new routes" --> postgres
+```
+
+| Module | What it is |
+| --- | --- |
+| `domain` | Orders, routes and positions. Compiles against the JDK alone |
+| `planning` | Strategies, timetables and travel times. Also needs no framework ([ADR-0002](adr/0002-a-modular-monolith.md)) |
+| `server` | The API, the positions and the planning rounds |
+
+## States of an order
+
+```mermaid
+stateDiagram-v2
+    [*] --> PLACED
+    PLACED --> ASSIGNED: a round finds a courier
+    ASSIGNED --> PLACED: the shift of the courier ends
+    ASSIGNED --> PICKED_UP
+    PICKED_UP --> DELIVERED
+    PLACED --> CANCELLED
+    ASSIGNED --> CANCELLED
+    DELIVERED --> [*]
+    CANCELLED --> [*]
+```
+
+An order that is on board cannot be cancelled and goes to nobody else.
+
+## A planning round
+
+1. Read the orders without a courier, the couriers on duty with their routes, and their places.
+2. Let the strategy plan. `nearest` gives each order to the courier who is nearest to the shop and can keep the promise, the most urgent order first, always at the end of the route.
+3. Store the new route of each courier, if the courier has not changed since step 1.
+
+A round begins a second after the last one ended.
+
+## When something fails
+
+| What | What happens |
+| --- | --- |
+| An instance dies while storing a plan | The transaction is gone, and the next round of any instance plans the orders again |
+| Two instances plan the same order | The second one to store it loses, for that order only |
+| Kafka is away | Positions get `503` and are sent again by the phones. Planning goes on for a minute with the places that are known |
+| Redis is away | Readings wait in Kafka. After a minute nobody is planned with until it is back |
+| PostgreSQL is away | The API answers `503`, and rounds fail until it is back |
+| A report is sent twice | The second one changes nothing |
+
+## Phases
+
+1. Orders, couriers, positions and the nearest courier.
+2. Spatial index, road graph, travel times and arrival estimates.
+3. Batched matching, routes with several stops, and the comparison of the strategies.
+4. Offers, reassignment, manual override, explanations and live streams.
+5. Zones and failover, observability, failure and load tests.
+6. The console.
