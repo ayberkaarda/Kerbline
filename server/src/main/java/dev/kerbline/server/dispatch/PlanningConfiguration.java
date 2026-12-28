@@ -4,6 +4,8 @@ import dev.kerbline.geo.RoadMap;
 import dev.kerbline.geo.RoadTimes;
 import dev.kerbline.geo.StraightLine;
 import dev.kerbline.geo.TravelTimes;
+import dev.kerbline.planning.BatchedMatching;
+import dev.kerbline.planning.InsertionSearch;
 import dev.kerbline.planning.NearestCourier;
 import dev.kerbline.planning.Strategy;
 import java.io.IOException;
@@ -27,7 +29,7 @@ class PlanningConfiguration {
 
     @Bean
     Strategy strategy(PlanningSettings settings) {
-        List<Strategy> known = List.of(new NearestCourier());
+        List<Strategy> known = List.of(new NearestCourier(), new BatchedMatching(), new InsertionSearch());
         return known.stream()
                 .filter(strategy -> strategy.name().equals(settings.strategy()))
                 .findFirst()

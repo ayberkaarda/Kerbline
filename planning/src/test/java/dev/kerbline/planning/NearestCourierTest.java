@@ -35,7 +35,7 @@ class NearestCourierTest {
     }
 
     private Plan plan(List<OpenOrder> orders, Courier... couriers) {
-        return new NearestCourier().plan(new Snapshot(NOW, orders, List.of(couriers)), travel);
+        return new NearestCourier().plan(new Snapshot(NOW, orders, List.of(couriers)), travel, Budget.of(1, 0));
     }
 
     private static OpenOrder open(Order order) {

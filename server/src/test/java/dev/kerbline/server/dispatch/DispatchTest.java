@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import dev.kerbline.domain.Route;
 import dev.kerbline.geo.TravelTimes;
+import dev.kerbline.planning.Budget;
 import dev.kerbline.planning.Plan;
 import dev.kerbline.planning.Snapshot;
 import dev.kerbline.planning.Strategy;
@@ -147,7 +148,7 @@ class DispatchTest {
             city.place(4);
         }
         Snapshot snapshot = snapshots.read();
-        Plan plan = strategy.plan(snapshot, travel);
+        Plan plan = strategy.plan(snapshot, travel, Budget.of(1, 100));
         assertThat(plan.routes()).hasSizeGreaterThan(0);
 
         // The first courier goes home, and somebody takes one order back.

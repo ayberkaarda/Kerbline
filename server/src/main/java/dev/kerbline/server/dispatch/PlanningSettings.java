@@ -8,6 +8,9 @@ import org.springframework.core.io.Resource;
 /**
  * How this instance plans.
  *
+ * @param seed for strategies that try things at random
+ * @param iterations what a round does at most
+ * @param time when a round stops, even if it could go on
  * @param patience how long an order waits for somebody who can keep the promise
  * @param horizon orders that are ready later than that are not planned yet
  * @param orders how many of them one round looks at
@@ -19,6 +22,9 @@ record PlanningSettings(
         boolean enabled,
         Duration every,
         String strategy,
+        long seed,
+        int iterations,
+        Duration time,
         Duration patience,
         Duration horizon,
         int orders,
