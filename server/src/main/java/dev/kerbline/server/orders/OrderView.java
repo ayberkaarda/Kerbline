@@ -8,7 +8,9 @@ import org.jspecify.annotations.Nullable;
 /**
  * An order as the API shows it.
  *
- * @param courierId who has it, or who delivered it
+ * @param courierId who has it, is asked whether they want it, or who delivered it
+ * @param pinned whether only a dispatcher may take it away from the courier
+ * @param previous who had it before, if anybody did
  */
 public record OrderView(
         long id,
@@ -22,6 +24,8 @@ public record OrderView(
         Instant dueUntil,
         Instant placedAt,
         @Nullable String courierId,
+        boolean pinned,
+        OrderRow.@Nullable Previous previous,
         @Nullable Instant pickedUpAt,
         @Nullable Instant deliveredAt,
         @Nullable Instant cancelledAt) {
@@ -46,6 +50,8 @@ public record OrderView(
                 row.order().dueUntil(),
                 row.placedAt(),
                 row.courierId(),
+                row.pinned(),
+                row.previous(),
                 row.pickedUpAt(),
                 row.deliveredAt(),
                 row.cancelledAt());

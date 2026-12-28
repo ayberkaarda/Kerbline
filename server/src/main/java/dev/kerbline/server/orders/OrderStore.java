@@ -8,6 +8,7 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -19,12 +20,17 @@ import org.springframework.stereotype.Repository;
 public class OrderStore {
 
     private static final String SELECT = """
-            select o.*, a.courier_id
+            select o.*, a.courier_id, coalesce(a.pinned, false) as pinned,
+                p.courier_id as previous_courier, p.ending as previous_ending, p.ended_at as previous_ended_at
             from delivery_order o
             left join lateral (
-                select courier_id from assignment
+                select courier_id, pinned from assignment
                 where order_id = o.id and (ended_at is null or ending = 'DELIVERED')
                 order by id desc limit 1) a on true
+            left join lateral (
+                select courier_id, ending, ended_at from assignment
+                where order_id = o.id and ending <> 'DELIVERED'
+                order by id desc limit 1) p on true
             """;
 
     static final RowMapper<OrderRow> ROW = (rs, _) -> new OrderRow(
@@ -37,7 +43,9 @@ public class OrderStore {
             instant(rs, "picked_up_at"),
             instant(rs, "delivered_at"),
             instant(rs, "cancelled_at"),
-            rs.getString("courier_id"));
+            rs.getString("courier_id"),
+            rs.getBoolean("pinned"),
+            previous(rs));
 
     private final JdbcClient jdbc;
 
@@ -55,6 +63,13 @@ public class OrderStore {
                 instant(rs, "ready_at"),
                 instant(rs, "due_from"),
                 instant(rs, "due_until"));
+    }
+
+    private static OrderRow.@Nullable Previous previous(ResultSet rs) throws SQLException {
+        String courier = rs.getString("previous_courier");
+        return courier == null
+                ? null
+                : new OrderRow.Previous(courier, rs.getString("previous_ending"), instant(rs, "previous_ended_at"));
     }
 
     private static @Nullable Instant instant(ResultSet rs, String column) throws SQLException {
@@ -117,10 +132,9 @@ public class OrderStore {
 
     /** Orders without a courier that will be ready soon, the most urgent first. */
     public List<OrderRow> open(Instant readyBefore, int limit) {
-        return jdbc.sql("""
-                        select o.*, null as courier_id from delivery_order o
-                        where state = 'PLACED' and ready_at <= :readyBefore
-                        order by due_until, id limit :limit
+        return jdbc.sql(SELECT + """
+                        where o.state = 'PLACED' and o.ready_at <= :readyBefore
+                        order by o.due_until, o.id limit :limit
                         """)
                 .param("readyBefore", time(readyBefore))
                 .param("limit", limit)
@@ -128,14 +142,30 @@ public class OrderStore {
                 .list();
     }
 
+    /** Orders that are not over yet, the most urgent first. */
+    public List<OrderRow> active(int limit) {
+        return jdbc.sql(SELECT + """
+                        where o.state in ('PLACED', 'OFFERED', 'ASSIGNED', 'PICKED_UP')
+                        order by o.due_until, o.id limit :limit
+                        """).param("limit", limit).query(ROW).list();
+    }
+
+    public List<OrderRow> find(Collection<Long> ids) {
+        return ids.isEmpty()
+                ? List.of()
+                : jdbc.sql(SELECT + "where o.id in (:ids) order by o.id")
+                        .param("ids", ids)
+                        .query(ROW)
+                        .list();
+    }
+
     /** The orders on the routes of some couriers. */
     public List<OrderRow> onRoutes(List<String> couriers) {
         return couriers.isEmpty()
                 ? List.of()
-                : jdbc.sql("""
-                                select o.*, a.courier_id from delivery_order o
-                                join assignment a on a.order_id = o.id and a.ended_at is null
-                                where a.courier_id in (:couriers)
+                : jdbc.sql(SELECT + """
+                                where o.id in (
+                                    select order_id from assignment where ended_at is null and courier_id in (:couriers))
                                 """).param("couriers", couriers).query(ROW).list();
     }
 
@@ -153,10 +183,10 @@ public class OrderStore {
             throw new IllegalArgumentException("%s cannot become %s".formatted(from, to));
         }
         String at = switch (to) {
-            case PICKED_UP -> ", picked_up_at = now()";
-            case DELIVERED -> ", delivered_at = now()";
-            case CANCELLED -> ", cancelled_at = now()";
-            case PLACED, ASSIGNED -> "";
+            case PICKED_UP -> ", picked_up_at = clock_timestamp()";
+            case DELIVERED -> ", delivered_at = clock_timestamp()";
+            case CANCELLED -> ", cancelled_at = clock_timestamp()";
+            case PLACED, OFFERED, ASSIGNED -> "";
         };
         return jdbc.sql("update delivery_order set state = :to" + at + " where id = :id and state = :from")
                         .param("id", id)

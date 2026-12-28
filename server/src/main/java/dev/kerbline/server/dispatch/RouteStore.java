@@ -5,13 +5,19 @@ import dev.kerbline.domain.Route;
 import dev.kerbline.domain.Stop;
 import dev.kerbline.server.orders.OrderRow;
 import dev.kerbline.server.orders.OrderStore;
+import java.sql.Types;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
@@ -23,8 +29,23 @@ class RouteStore {
     enum Ending {
         DELIVERED,
         CANCELLED,
-        SHIFT_ENDED
+        SHIFT_ENDED,
+        /** The courier does not want it. */
+        REJECTED,
+        /** The courier has not answered. */
+        EXPIRED,
+        /** The courier wanted it at first. */
+        GIVEN_BACK,
+        /** Nobody knows where the courier is. */
+        COURIER_LOST,
+        /** The courier would come too late, and somebody else would not. */
+        FELL_BEHIND,
+        /** A dispatcher took it away. */
+        UNASSIGNED
     }
+
+    /** Who has an order. */
+    record Holding(long orderId, String courierId, boolean pinned) {}
 
     private record StopRow(String courierId, long orderId, Stop.Kind kind) {}
 
@@ -86,11 +107,68 @@ class RouteStore {
         }
     }
 
-    void assign(long order, String courier, String madeBy) {
-        jdbc.sql("insert into assignment (order_id, courier_id, made_by) values (:order, :courier, :madeBy)")
+    /**
+     * Gives an order to a courier.
+     *
+     * @param offer the question that the courier has to answer first, or null if nobody asks
+     * @param candidates who was compared, as JSON, or null if a person decided
+     */
+    void assign(
+            long order,
+            String courier,
+            String madeBy,
+            @Nullable Long offer,
+            boolean pinned,
+            @Nullable String candidates) {
+        jdbc.sql("""
+                        insert into assignment (order_id, courier_id, made_by, offer_id, pinned, candidates)
+                        values (:order, :courier, :madeBy, :offer, :pinned, :candidates::jsonb)
+                        """)
                 .param("order", order)
                 .param("courier", courier)
                 .param("madeBy", madeBy)
+                .param("offer", offer, Types.BIGINT)
+                .param("pinned", pinned)
+                .param("candidates", candidates, Types.VARCHAR)
+                .update();
+    }
+
+    /** The orders of some couriers that are not on board yet. */
+    List<Holding> waiting() {
+        return jdbc.sql("""
+                        select a.order_id, a.courier_id, a.pinned
+                        from assignment a join delivery_order o on o.id = a.order_id
+                        where a.ended_at is null and o.state in ('OFFERED', 'ASSIGNED')
+                        order by a.order_id
+                        """)
+                .query((rs, _) ->
+                        new Holding(rs.getLong("order_id"), rs.getString("courier_id"), rs.getBoolean("pinned")))
+                .list();
+    }
+
+    /** Who has lost which of these orders after a moment, and should not be asked again so soon. */
+    Map<Long, Set<String>> refusals(List<Long> orders, Instant after) {
+        Map<Long, Set<String>> refusals = new HashMap<>();
+        if (!orders.isEmpty()) {
+            jdbc.sql("""
+                            select order_id, courier_id from assignment
+                            where order_id in (:orders) and ended_at > :after and ending in
+                                ('REJECTED', 'EXPIRED', 'GIVEN_BACK', 'COURIER_LOST', 'FELL_BEHIND', 'UNASSIGNED')
+                            """)
+                    .param("orders", orders)
+                    .param("after", after.atOffset(ZoneOffset.UTC))
+                    .query(rs -> {
+                        refusals.computeIfAbsent(rs.getLong("order_id"), _ -> new HashSet<>())
+                                .add(rs.getString("courier_id"));
+                    });
+        }
+        return refusals;
+    }
+
+    void pin(long order, boolean pinned) {
+        jdbc.sql("update assignment set pinned = :pinned where order_id = :order and ended_at is null")
+                .param("order", order)
+                .param("pinned", pinned)
                 .update();
     }
 
@@ -101,11 +179,14 @@ class RouteStore {
                 .optional();
     }
 
-    void end(long order, Ending ending) {
-        jdbc.sql(
-                        "update assignment set ended_at = now(), ending = :ending where order_id = :order and ended_at is null")
+    void end(long order, Ending ending, @Nullable String note) {
+        jdbc.sql("""
+                        update assignment set ended_at = clock_timestamp(), ending = :ending, note = :note
+                        where order_id = :order and ended_at is null
+                        """)
                 .param("order", order)
                 .param("ending", ending.name())
+                .param("note", note, Types.VARCHAR)
                 .update();
     }
 }
