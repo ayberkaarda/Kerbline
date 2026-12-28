@@ -2,9 +2,9 @@ package dev.kerbline.server.dispatch;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -30,17 +30,20 @@ class OfferStore {
     /**
      * An offer as it is stored.
      *
+     * @param isOver whether there was no answer in time. The clock of the database says so, for all instances
      * @param orders the ones that it is still about. None if it is closed
      */
     record OfferRow(
             long id,
             String courierId,
             Instant expiresAt,
+            boolean isOver,
             @Nullable Answer answer,
             List<Long> orders) {}
 
     private static final String SELECT = """
             select f.id, f.courier_id, f.expires_at, f.answer,
+                f.closed_at is null and f.expires_at <= clock_timestamp() as is_over,
                 array(select order_id from assignment where offer_id = f.id and f.closed_at is null and ended_at is null
                     order by order_id) as orders
             from offer f
@@ -58,14 +61,18 @@ class OfferStore {
                 rs.getLong("id"),
                 rs.getString("courier_id"),
                 rs.getObject("expires_at", OffsetDateTime.class).toInstant(),
+                rs.getBoolean("is_over"),
                 answer == null ? null : Answer.valueOf(answer),
                 List.of((Long[]) rs.getArray("orders").getArray()));
     }
 
-    long add(String courier, Instant expiresAt) {
-        return jdbc.sql("insert into offer (courier_id, expires_at) values (:courier, :expiresAt) returning id")
+    long add(String courier, Duration timeout) {
+        return jdbc.sql("""
+                        insert into offer (courier_id, expires_at)
+                        values (:courier, clock_timestamp() + :timeout * interval '1 ms') returning id
+                        """)
                 .param("courier", courier)
-                .param("expiresAt", expiresAt.atOffset(ZoneOffset.UTC))
+                .param("timeout", timeout.toMillis())
                 .query(Long.class)
                 .single();
     }
@@ -90,9 +97,9 @@ class OfferStore {
                 .optional();
     }
 
-    List<OfferRow> expired(Instant now) {
-        return jdbc.sql(SELECT + "where f.closed_at is null and f.expires_at <= :now order by f.expires_at")
-                .param("now", now.atOffset(ZoneOffset.UTC))
+    List<OfferRow> expired() {
+        return jdbc.sql(SELECT
+                        + "where f.closed_at is null and f.expires_at <= clock_timestamp() order by f.expires_at")
                 .query(OfferStore::row)
                 .list();
     }

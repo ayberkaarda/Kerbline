@@ -36,10 +36,14 @@ public class City {
 
     /** An order that can be sent. */
     static Map<String, Object> order(int size, Duration promise) {
+        return order(size, promise, 46.050);
+    }
+
+    private static Map<String, Object> order(int size, Duration promise, double latitude) {
         Instant now = Instant.now();
         return new HashMap<>(Map.of(
                 "reference", "R-" + NEXT.incrementAndGet(),
-                "pickup", Map.of("name", "Copper Ladle", "latitude", 46.050, "longitude", 14.500),
+                "pickup", Map.of("name", "Copper Ladle", "latitude", latitude, "longitude", 14.500),
                 "dropoff", Map.of("name", "9 Cinder Row", "latitude", 46.060, "longitude", 14.500),
                 "size", size,
                 "readyAt", now.toString(),
@@ -48,8 +52,13 @@ public class City {
     }
 
     public long place(int size) {
+        return place(size, 46.050);
+    }
+
+    /** An order of a shop that is somewhere else. */
+    public long place(int size, double latitude) {
         return api.admin()
-                .post("/v1/orders", order(size, Duration.ofMinutes(90)))
+                .post("/v1/orders", order(size, Duration.ofMinutes(90), latitude))
                 .expect(201)
                 .body()
                 .path("id")

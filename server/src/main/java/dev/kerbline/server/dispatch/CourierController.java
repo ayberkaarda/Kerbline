@@ -1,6 +1,7 @@
 package dev.kerbline.server.dispatch;
 
 import dev.kerbline.domain.Vehicle;
+import dev.kerbline.server.dispatch.RouteStore.Ending;
 import dev.kerbline.server.web.ApiException;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -41,12 +42,15 @@ class CourierController {
     private final CourierStore couriers;
     private final CourierViews views;
     private final DispatchService dispatch;
+    private final Releases releases;
     private final Clock clock;
 
-    CourierController(CourierStore couriers, CourierViews views, DispatchService dispatch, Clock clock) {
+    CourierController(
+            CourierStore couriers, CourierViews views, DispatchService dispatch, Releases releases, Clock clock) {
         this.couriers = couriers;
         this.views = views;
         this.dispatch = dispatch;
+        this.releases = releases;
         this.clock = clock;
     }
 
@@ -91,7 +95,7 @@ class CourierController {
     /** What is not on board yet goes to others. */
     @PostMapping("/{id}/end-shift")
     CourierView endShift(@PathVariable String id) {
-        dispatch.endShift(id);
+        releases.count(Ending.SHIFT_ENDED, dispatch.endShift(id).size());
         return views.of(id);
     }
 

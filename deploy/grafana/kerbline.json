@@ -316,15 +316,6 @@
           },
           "expr": "sum by (reason) (increase(kerbline_releases_total[1m]))",
           "legendFormat": "{{reason}}"
-        },
-        {
-          "refId": "B",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "sum(increase(kerbline_offers_total{answer=\"REJECTED\"}[1m]))",
-          "legendFormat": "REJECTED"
         }
       ],
       "interval": "15s"
@@ -439,8 +430,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (result) (increase(kerbline_assignments_total[1m]))",
-          "legendFormat": "{{result}}"
+          "expr": "sum(increase(kerbline_assignments_total{result=\"refused\"}[1m]))",
+          "legendFormat": "refused"
         }
       ],
       "interval": "15s"

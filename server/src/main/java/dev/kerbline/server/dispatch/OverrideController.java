@@ -3,6 +3,7 @@ package dev.kerbline.server.dispatch;
 import dev.kerbline.geo.TravelTimes;
 import dev.kerbline.planning.Candidate;
 import dev.kerbline.server.access.Caller;
+import dev.kerbline.server.dispatch.RouteStore.Ending;
 import dev.kerbline.server.dispatch.SnapshotReader.Choice;
 import dev.kerbline.server.orders.OrderStore;
 import dev.kerbline.server.orders.OrderView;
@@ -58,12 +59,19 @@ class OverrideController {
     private final SnapshotReader snapshots;
     private final OrderStore orders;
     private final TravelTimes travel;
+    private final Releases releases;
 
-    OverrideController(DispatchService dispatch, SnapshotReader snapshots, OrderStore orders, TravelTimes travel) {
+    OverrideController(
+            DispatchService dispatch,
+            SnapshotReader snapshots,
+            OrderStore orders,
+            TravelTimes travel,
+            Releases releases) {
         this.dispatch = dispatch;
         this.snapshots = snapshots;
         this.orders = orders;
         this.travel = travel;
+        this.releases = releases;
     }
 
     /** What it would mean now if somebody else took the order, or the one who has it. */
@@ -98,10 +106,12 @@ class OverrideController {
     @PostMapping("/unassign")
     OrderView unassign(
             @PathVariable long id, @Valid @RequestBody ReasonRequest request, @AuthenticationPrincipal Caller caller) {
-        return retry(
+        OrderView order = retry(
                 id,
                 () -> dispatch.unassign(
                         id, request.courierId(), request.reason().strip(), caller.name()));
+        releases.count(Ending.UNASSIGNED, 1);
+        return order;
     }
 
     /** From now on only a dispatcher takes it away from its courier. */

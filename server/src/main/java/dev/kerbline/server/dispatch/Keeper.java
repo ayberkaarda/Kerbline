@@ -4,6 +4,7 @@ import dev.kerbline.domain.Reading;
 import dev.kerbline.geo.TravelTimes;
 import dev.kerbline.planning.Budget;
 import dev.kerbline.planning.Rescue;
+import dev.kerbline.planning.Snapshot;
 import dev.kerbline.server.dispatch.RouteStore.Ending;
 import dev.kerbline.server.dispatch.RouteStore.Holding;
 import dev.kerbline.server.positions.Whereabouts;
@@ -13,6 +14,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -37,6 +39,7 @@ class Keeper {
     private final TravelTimes travel;
     private final PlanningSettings planning;
     private final OfferSettings settings;
+    private final Releases releases;
     private final MeterRegistry metrics;
     private final Clock clock;
 
@@ -50,6 +53,7 @@ class Keeper {
             TravelTimes travel,
             PlanningSettings planning,
             OfferSettings settings,
+            Releases releases,
             MeterRegistry metrics,
             Clock clock) {
         this.offers = offers;
@@ -61,19 +65,16 @@ class Keeper {
         this.travel = travel;
         this.planning = planning;
         this.settings = settings;
+        this.releases = releases;
         this.metrics = metrics;
         this.clock = clock;
-        // A rate needs to see the counter before it grows.
-        for (Ending why : List.of(Ending.EXPIRED, Ending.COURIER_LOST, Ending.FELL_BEHIND)) {
-            count(why, 0);
-        }
     }
 
     /** Closes offers that nobody has answered. */
     void expire() {
-        for (OfferStore.OfferRow offer : offers.expired(clock.instant())) {
+        for (OfferStore.OfferRow offer : offers.expired()) {
             dispatch.expire(offer);
-            count(Ending.EXPIRED, offer.orders().size());
+            releases.count(Ending.EXPIRED, offer.orders().size());
             metrics.counter("kerbline.offers", "answer", OfferStore.Answer.EXPIRED.name())
                     .increment();
         }
@@ -100,24 +101,43 @@ class Keeper {
         if (lost.isEmpty()) {
             return;
         }
-        if (lost.size() > 1 && 2 * lost.size() > onDuty.size()) {
+        if (2 * lost.size() > onDuty.size()) {
             LOG.warn("{} of {} couriers are silent. Nobody loses orders for that.", lost.size(), onDuty.size());
             return;
         }
+        release(lost, holding -> !holding.pinned(), Ending.COURIER_LOST);
+    }
+
+    /**
+     * Frees the orders of couriers whose shift is over, but who have not said that they go home. They have as much time
+     * for that as somebody without a signal. Nobody else looks at couriers who are not on duty, so even an order that is
+     * pinned would wait forever.
+     */
+    void endForgottenShifts() {
+        release(couriers.offDuty(clock.instant().minus(settings.lost())), _ -> true, Ending.SHIFT_ENDED);
+    }
+
+    /** @param from as they were before anybody looked at their orders. If one has changed since then, nothing happens */
+    private void release(List<CourierRow> from, Predicate<Holding> isFree, Ending why) {
+        if (from.isEmpty()) {
+            return;
+        }
         Map<String, List<Long>> waiting = routes.waiting().stream()
-                .filter(holding -> !holding.pinned())
+                .filter(isFree)
                 .collect(Collectors.groupingBy(
                         Holding::courierId, Collectors.mapping(Holding::orderId, Collectors.toList())));
-        for (CourierRow courier : lost) {
+        for (CourierRow courier : from) {
             List<Long> orders = waiting.getOrDefault(courier.id(), List.of());
             if (!orders.isEmpty()) {
-                release(courier.id(), courier.version(), orders, Ending.COURIER_LOST);
+                release(courier.id(), courier.version(), orders, why);
             }
         }
     }
 
     /** Frees orders that come too late with their courier, and in time with somebody else. */
     void helpThoseBehind() {
+        // The couriers first. If an order is pinned after this, the version of its courier is another one.
+        Snapshot snapshot = snapshots.couriersOnly();
         Set<String> asked = offers.open().keySet();
         Set<Long> movable = routes.waiting().stream()
                 .filter(holding -> !holding.pinned() && !asked.contains(holding.courierId()))
@@ -127,8 +147,9 @@ class Keeper {
             return;
         }
         Map<String, List<Rescue.Behind>> behind = Rescue.find(
-                        snapshots.couriersOnly(),
+                        snapshot,
                         movable,
+                        routes.refusals(List.copyOf(movable), snapshot.now().minus(settings.pause())),
                         settings.behind(),
                         travel,
                         Budget.of(planning.seed(), planning.iterations(), planning.time()))
@@ -146,15 +167,11 @@ class Keeper {
             // If the courier has changed, the next look finds out what is true now.
             if (dispatch.release(courier, version, orders, why)) {
                 LOG.info("Orders {} left courier {}: {}", orders, courier, why);
-                count(why, orders.size());
+                releases.count(why, orders.size());
             }
         } catch (DataAccessException | TransactionException e) {
             LOG.warn("Could not take orders from courier {}: {}", courier, e.getMessage());
         }
-    }
-
-    private void count(Ending why, int orders) {
-        metrics.counter("kerbline.releases", "reason", why.name()).increment(orders);
     }
 
     /** The clock of the rounds. */
@@ -178,6 +195,7 @@ class Keeper {
 
         @Scheduled(fixedDelayString = "10s", initialDelayString = "10s")
         void look() {
+            keeper.endForgottenShifts();
             keeper.leaveTheLost();
             keeper.helpThoseBehind();
         }

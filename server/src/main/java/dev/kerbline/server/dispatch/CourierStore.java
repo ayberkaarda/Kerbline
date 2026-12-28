@@ -72,6 +72,19 @@ class CourierStore {
                 .list();
     }
 
+    /** Couriers whose shift was over at a moment, and who have orders that nobody has fetched. */
+    List<CourierRow> offDuty(Instant since) {
+        return jdbc.sql("""
+                        select * from courier c where c.shift_ends_at <= :since and exists (
+                            select from assignment a join delivery_order o on o.id = a.order_id
+                            where a.courier_id = c.id and a.ended_at is null and o.state in ('OFFERED', 'ASSIGNED'))
+                        order by c.id
+                        """)
+                .param("since", since.atOffset(ZoneOffset.UTC))
+                .query(ROW)
+                .list();
+    }
+
     /** Nobody else changes the route or the shift until the transaction ends. Plans of before are void after it. */
     Optional<CourierRow> change(String id) {
         return jdbc.sql("update courier set version = version + 1 where id = :id returning *")
