@@ -1,6 +1,7 @@
 package dev.kerbline.server.dispatch;
 
 import dev.kerbline.geo.TravelTimes;
+import dev.kerbline.planning.Budget;
 import dev.kerbline.planning.Plan;
 import dev.kerbline.planning.Snapshot;
 import dev.kerbline.planning.Strategy;
@@ -29,6 +30,7 @@ class Planner {
     private final Strategy strategy;
     private final TravelTimes travel;
     private final DispatchService dispatch;
+    private final PlanningSettings settings;
     private final Timer planning;
     private final Counter stored;
     private final Counter refused;
@@ -38,11 +40,13 @@ class Planner {
             Strategy strategy,
             TravelTimes travel,
             DispatchService dispatch,
+            PlanningSettings settings,
             MeterRegistry metrics) {
         this.snapshots = snapshots;
         this.strategy = strategy;
         this.travel = travel;
         this.dispatch = dispatch;
+        this.settings = settings;
         this.planning = metrics.timer("kerbline.planning", "strategy", strategy.name());
         this.stored = metrics.counter("kerbline.assignments", "result", "stored");
         this.refused = metrics.counter("kerbline.assignments", "result", "refused");
@@ -56,7 +60,8 @@ class Planner {
         if (snapshot.orders().isEmpty() || snapshot.couriers().isEmpty()) {
             return new Round(0, 0);
         }
-        Plan plan = planning.record(() -> strategy.plan(snapshot, travel));
+        Plan plan = planning.record(() ->
+                strategy.plan(snapshot, travel, Budget.of(settings.seed(), settings.iterations(), settings.time())));
         int planned = 0;
         int kept = 0;
         for (Plan.NewRoute route : plan.routes()) {

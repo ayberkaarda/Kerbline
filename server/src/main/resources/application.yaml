@@ -73,7 +73,12 @@ kerbline:
     # Off for an instance that only answers requests.
     enabled: ${KERBLINE_PLANNING:true}
     every: 1s
-    strategy: ${KERBLINE_STRATEGY:nearest}
+    # nearest, matching or insertion
+    strategy: ${KERBLINE_STRATEGY:matching}
+    seed: 1
+    # Whatever comes first ends a round. The best plan until then is stored.
+    iterations: 1000
+    time: 500ms
     # An order waits this long for somebody who can keep the promise.
     patience: 3m
     # Orders that are ready later than this are not planned yet.
