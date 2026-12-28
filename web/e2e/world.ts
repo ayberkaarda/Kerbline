@@ -11,8 +11,9 @@ export class World {
   private key = '';
   private readonly places = new Map<string, [number, number]>();
   private timer: NodeJS.Timeout | undefined;
+  private readonly keys: string[] = [];
 
-  async call<T>(method: 'GET' | 'POST', path: string, body?: object): Promise<T> {
+  async call<T>(method: 'GET' | 'POST' | 'DELETE', path: string, body?: object): Promise<T> {
     if (this.key === '') {
       const config = (await (await fetch(`${CONSOLE}/config.json`)).json()) as { sampleKey: string };
       this.key = config.sampleKey;
@@ -109,9 +110,16 @@ export class World {
   assign = (id: number, courierId: string, reason: string) =>
     this.call<Order>('POST', `/v1/orders/${id}/assign`, { courierId, reason });
 
+  /** A key that works until the end of the file. */
   async newKey(role: string): Promise<string> {
-    return (await this.call<Schemas['CreatedKey']>('POST', '/v1/keys', { name: `Test ${role}`, role }))
-      .secret;
+    const made = await this.call<Schemas['CreatedKey']>('POST', '/v1/keys', { name: `Test ${role}`, role });
+    this.keys.push(made.id);
+    return made.secret;
+  }
+
+  /** The report of a failed test has the requests in it, and with them these keys. */
+  async revokeKeys() {
+    for (const id of this.keys.splice(0)) await this.call('DELETE', `/v1/keys/${id}`);
   }
 
   stop() {

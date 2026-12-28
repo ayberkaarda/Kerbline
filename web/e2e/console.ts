@@ -13,6 +13,7 @@ export const test = base.extend<object, { world: World }>({
       await world.couriers();
       await use(world);
       world.stop();
+      await world.revokeKeys();
       await world.clear();
     },
     { scope: 'worker' },
