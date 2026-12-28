@@ -2,6 +2,7 @@ import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import type { Assignment, BoardView, History, Schemas } from '../api/client';
 import type { Role } from '../auth/session';
+import type { Changes } from '../live/board';
 import { at, candidate, courier, NOW, order, stop } from './samples';
 
 export const KEY = 'test-key';
@@ -59,16 +60,22 @@ export const history = (more: Partial<History> = {}): History => ({
 const me = (role: Role): Schemas['Me'] => ({ keyId: 'key_ME', keyName: 'first key', role });
 export const asRole = (role: Role) => http.get('*/v1/me', () => HttpResponse.json(me(role)));
 
-/** A stream that says that it is there and then nothing more. */
-const quiet = () =>
+/** A stream that says that it is there, and then only what a test says. */
+let write: ReadableStreamDefaultController<Uint8Array> | undefined;
+const live = () =>
   new HttpResponse(
-    new ReadableStream({
+    new ReadableStream<Uint8Array>({
       start(controller) {
-        controller.enqueue(new TextEncoder().encode('event:ready\ndata:{}\n\n'));
+        write = controller;
+        say('ready');
       },
     }),
     { headers: { 'Content-Type': 'text/event-stream' } },
   );
+export function say(event: 'ready' | 'changes', data: Partial<Changes> = {}) {
+  const all = { orders: [], couriers: [], ...data };
+  write?.enqueue(new TextEncoder().encode(`event:${event}\ndata:${JSON.stringify(all)}\n\n`));
+}
 
 /** A server with a small city. A test replaces what it is about. */
 export const service = setupServer(
@@ -78,7 +85,7 @@ export const service = setupServer(
       ? HttpResponse.json(me('ADMIN'))
       : problem(401, 'unauthenticated', 'A valid key is needed.'),
   ),
-  http.get('*/v1/live', quiet),
+  http.get('*/v1/live', live),
   http.get('*/v1/board', () => HttpResponse.json(board)),
   http.get('*/v1/orders/4128', () => HttpResponse.json(offered)),
   http.get('*/v1/orders/:id/history', () => HttpResponse.json(history())),

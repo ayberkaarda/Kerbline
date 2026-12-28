@@ -29,6 +29,14 @@ import {
 } from './override';
 import './OverrideDialog.css';
 
+/** What somebody has read before they confirm it. It stays as it was, whatever the stream says meanwhile. */
+interface Reviewed {
+  decision: Decision;
+  order: Order;
+  holder: Candidate | undefined;
+  arrivesNow: string | null;
+}
+
 interface Props {
   order: Order;
   courier: Courier | undefined;
@@ -49,7 +57,7 @@ export function OverrideDialog({ order, courier, news, couriers, onClose }: Prop
   const [act, setAct] = useState<Act>('move');
   const [wanted, setWanted] = useState<string | null>(null);
   const [text, setText] = useState('');
-  const [decision, setDecision] = useState<Decision | null>(null);
+  const [reviewed, setReviewed] = useState<Reviewed | null>(null);
   const title = useRef<HTMLHeadingElement>(null);
 
   const doing = possible.includes(act) ? act : 'move';
@@ -59,32 +67,25 @@ export function OverrideDialog({ order, courier, news, couriers, onClose }: Prop
   const arrivesNow = drop?.beginsAt ?? holder?.deliveryAt ?? null;
   const written = text.trim();
 
-  const save = useMutation({
-    mutationFn: (decided: Decision) => live.ask(order.id, () => send(decided)),
-    onSuccess: () => {
-      onClose(true);
-    },
-  });
-  const send = (decided: Decision) => {
-    const params = { path: { id: order.id } };
-    const body = { reason: written };
-    switch (decided.act) {
+  // An offer cannot be pinned. The courier gets the order instead, and for that their version has to be known.
+  const needed = doing === 'move' ? to : doing === 'pin' && order.state === 'OFFERED' ? holder : null;
+
+  const send = ({ decision, order: seen, holder: had }: Reviewed): Promise<Order> => {
+    const params = { path: { id: seen.id } };
+    const body = { reason: written, ...(seen.courierId === null ? {} : { courierId: seen.courierId }) };
+    const assign = ({ courierId, version }: Candidate, more: { pin?: true } = {}) =>
+      answer(
+        api.POST('/v1/orders/{id}/assign', {
+          params,
+          body: { reason: written, courierId, version, ...more },
+        }),
+      );
+    switch (decision.act) {
       case 'move':
-        return answer(
-          api.POST('/v1/orders/{id}/assign', {
-            params,
-            body: { ...body, courierId: decided.to.courierId, version: decided.to.version },
-          }),
-        );
+        return assign(decision.to);
       case 'pin':
-        // An offer cannot be pinned. The courier gets the order instead, and that is pinned.
-        return order.state === 'OFFERED' && order.courierId !== null
-          ? answer(
-              api.POST('/v1/orders/{id}/assign', {
-                params,
-                body: { ...body, courierId: order.courierId, pin: true },
-              }),
-            )
+        return seen.state === 'OFFERED' && had
+          ? assign(had, { pin: true })
           : answer(api.POST('/v1/orders/{id}/pin', { params, body }));
       case 'unpin':
         return answer(api.POST('/v1/orders/{id}/unpin', { params, body }));
@@ -92,17 +93,28 @@ export function OverrideDialog({ order, courier, news, couriers, onClose }: Prop
         return answer(api.POST('/v1/orders/{id}/unassign', { params, body }));
     }
   };
+  const save = useMutation({
+    mutationFn: async (what: Reviewed) => {
+      // Somebody else has it by now, and nobody has read what this would mean for them.
+      if (order.courierId !== what.order.courierId) throw new Refused(409, 'wrong_state', '');
+      return live.ask(order.id, () => send(what));
+    },
+    onSuccess: () => {
+      onClose(true);
+    },
+  });
 
   // Each step is something new to read, so it begins at its heading.
-  const step = save.isError ? 'failed' : decision ? 'confirm' : 'choose';
+  const step = save.isError ? 'failed' : reviewed ? 'confirm' : 'choose';
   useEffect(() => {
     title.current?.focus({ preventScroll: true });
   }, [step]);
 
   const review = () => {
-    if (written === '') return;
-    if (doing !== 'move') setDecision({ act: doing, to: null });
-    else if (to) setDecision({ act: 'move', to });
+    if (written === '' || needed === undefined) return;
+    const seen = { order, holder, arrivesNow };
+    if (doing !== 'move') setReviewed({ ...seen, decision: { act: doing, to: null } });
+    else if (to) setReviewed({ ...seen, decision: { act: 'move', to } });
   };
   const close = () => {
     onClose(false);
@@ -188,8 +200,10 @@ export function OverrideDialog({ order, courier, news, couriers, onClose }: Prop
             <p className="override-hint muted" id="override-hint">
               {written === ''
                 ? 'Write a reason first.'
-                : doing === 'move' && !to
-                  ? 'Nobody can be chosen.'
+                : needed === undefined
+                  ? doing === 'move'
+                    ? 'Nobody can be chosen.'
+                    : 'The couriers are not compared yet.'
                   : ''}
             </p>
             <button type="button" className="button" onClick={close}>
@@ -199,7 +213,7 @@ export function OverrideDialog({ order, courier, news, couriers, onClose }: Prop
               type="submit"
               className="button dark"
               aria-describedby="override-hint"
-              disabled={written === '' || (doing === 'move' && !to)}
+              disabled={written === '' || needed === undefined}
             >
               Review
             </button>
@@ -207,34 +221,31 @@ export function OverrideDialog({ order, courier, news, couriers, onClose }: Prop
         </form>
       )}
 
-      {step === 'confirm' && decision && (
+      {step === 'confirm' && reviewed && (
         <Confirm
-          decision={decision}
-          order={order}
-          holder={holder}
-          arrivesNow={arrivesNow}
+          {...reviewed}
           text={written}
           busy={save.isPending}
           title={title}
           onBack={() => {
-            setDecision(null);
+            setReviewed(null);
           }}
           onSave={() => {
-            save.mutate(decision);
+            save.mutate(reviewed);
           }}
         />
       )}
 
-      {step === 'failed' && decision && (
+      {step === 'failed' && reviewed && (
         <Failed
           error={save.error}
-          decision={decision}
-          order={order}
+          decision={reviewed.decision}
+          order={reviewed.order}
           title={title}
           onClose={close}
           onAgain={() => {
             void candidates.refetch();
-            setDecision(null);
+            setReviewed(null);
             save.reset();
           }}
         />
@@ -303,11 +314,7 @@ function Couriers({ order, open, closed, couriers, chosen, onChoose, state }: Co
 
 const DOUBLE_TAP = 600;
 
-interface ConfirmProps {
-  decision: Decision;
-  order: Order;
-  holder: Candidate | undefined;
-  arrivesNow: string | null;
+interface ConfirmProps extends Reviewed {
   text: string;
   busy: boolean;
   title: React.RefObject<HTMLHeadingElement | null>;

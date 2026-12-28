@@ -128,20 +128,23 @@ export function failure(code: string, detail: string, decision: Decision, order:
   const to = decision.act === 'move' ? decision.to.courierId : (order.courierId ?? 'The courier');
   const title = 'Override not saved';
   const nothing = `Nothing was moved${order.courierId ? `, and #${order.id} was ${order.state === 'OFFERED' ? 'offered to' : 'with'} ${order.courierId} before` : ''}.`;
+  const elsewhere = {
+    title,
+    what: `Something happened to #${order.id} while you were deciding.`,
+    then: 'Nothing was moved. Look at the order before you decide again.',
+    again: true,
+  };
   switch (code) {
     case 'changed':
+      // Only who gets an order has a plan that is checked. Otherwise the order itself is somewhere else.
+      if (decision.act !== 'move' && !(decision.act === 'pin' && order.state === 'OFFERED')) return elsewhere;
       return { title, what: `${to}’s plan changed while you were deciding.`, then: nothing, again: true };
     case 'off_duty':
       return { title, what: `${to} is not on duty any more.`, then: nothing, again: true };
     case 'does_not_fit':
       return { title, what: `${to} has no room for #${order.id}.`, then: nothing, again: true };
     case 'wrong_state':
-      return {
-        title,
-        what: `Something happened to #${order.id} while you were deciding.`,
-        then: 'Nothing was moved. Look at the order before you decide again.',
-        again: true,
-      };
+      return elsewhere;
     case 'busy':
       return {
         title,

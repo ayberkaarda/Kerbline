@@ -1,10 +1,11 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
+import type { Order } from '../api/client';
 import { order } from '../test/samples';
 import { openConsole } from '../test/console';
-import { board, candidates, offered, problem, service } from '../test/service';
-import { acts, options, warning } from './override';
+import { board, candidates, offered, problem, say, service } from '../test/service';
+import { acts, failure, options, warning } from './override';
 
 describe('what is possible', () => {
   it('depends on the state of the order', () => {
@@ -22,6 +23,14 @@ describe('what is possible', () => {
       short: '2 min late',
     });
   });
+});
+
+it('tells a plan that changed from an order that is somewhere else', () => {
+  const what = (act: 'pin' | 'drop', state: Order['state']) =>
+    failure('changed', '', { act, to: null }, order({ state, courierId: 'K-07' })).what;
+  expect(what('pin', 'OFFERED')).toBe('K-07’s plan changed while you were deciding.');
+  expect(what('pin', 'ASSIGNED')).toBe('Something happened to #4128 while you were deciding.');
+  expect(what('drop', 'OFFERED')).toBe('Something happened to #4128 while you were deciding.');
 });
 
 /** Longer than the time in which a second tap does not count. */
@@ -77,6 +86,56 @@ describe('the dialog', () => {
     expect(dialog.getByRole('alert')).toHaveTextContent('K-06’s plan changed while you were deciding.');
     await user.click(dialog.getByRole('button', { name: 'See new costs' }));
     expect(dialog.getByLabelText(/^Reason/)).toHaveValue('Waits at the door');
+  });
+
+  /** Decides something, up to the last click. */
+  const decide = async (act: string) => {
+    const { user, dialog } = await start();
+    await user.click(dialog.getByRole('radio', { name: act }));
+    await user.type(dialog.getByLabelText(/^Reason/), 'Knows the way');
+    await user.click(dialog.getByRole('button', { name: 'Review' }));
+    await settled();
+    return { user, dialog };
+  };
+  /** Keeps what is sent, and answers like a server that did it. */
+  const listen = (path: string) => {
+    const sent: unknown[] = [];
+    service.use(
+      http.post(`*/v1/orders/4128/${path}`, async ({ request }) => {
+        sent.push(await request.json());
+        return HttpResponse.json({ ...offered, state: 'ASSIGNED' });
+      }),
+    );
+    return sent;
+  };
+
+  it('pins an offer only if its courier has not changed', async () => {
+    const sent = listen('assign');
+    const { user, dialog } = await decide('Pin to K-07');
+    await user.click(dialog.getByRole('button', { name: 'Pin #4128 to K-07' }));
+    await waitFor(() => {
+      expect(sent).toEqual([{ reason: 'Knows the way', courierId: 'K-07', version: 3, pin: true }]);
+    });
+  });
+
+  it('says who has the order as far as somebody saw', async () => {
+    const sent = listen('unassign');
+    const { user, dialog } = await decide('Unassign');
+    await user.click(dialog.getByRole('button', { name: 'Unassign #4128' }));
+    await waitFor(() => {
+      expect(sent).toEqual([{ reason: 'Knows the way', courierId: 'K-07' }]);
+    });
+  });
+
+  it('takes an order from nobody who was not on the screen', async () => {
+    const sent = listen('unassign');
+    const { user, dialog } = await decide('Unassign');
+    say('changes', { orders: [{ ...offered, courierId: 'K-04' }] });
+    expect(await screen.findByRole('heading', { level: 1, hidden: true })).toHaveTextContent('K-04');
+    expect(dialog.getByText(/offer is withdrawn/)).toHaveTextContent('K-07’s offer is withdrawn.');
+    await user.click(dialog.getByRole('button', { name: 'Unassign #4128' }));
+    expect(await dialog.findByText('Something happened to #4128 while you were deciding.')).toBeVisible();
+    expect(sent).toEqual([]);
   });
 
   it('does not claim to know what happened without an answer', async () => {
