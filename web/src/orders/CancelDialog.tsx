@@ -15,11 +15,15 @@ export function CancelDialog({ order, onClose }: Props) {
   const written = text.trim();
   const cancel = useMutation({
     mutationFn: () =>
-      answer(
-        api.POST('/v1/orders/{id}/cancel', { params: { path: { id: order.id } }, body: { reason: written } }),
+      live.ask(order.id, () =>
+        answer(
+          api.POST('/v1/orders/{id}/cancel', {
+            params: { path: { id: order.id } },
+            body: { reason: written },
+          }),
+        ),
       ),
-    onSuccess: (changed) => {
-      live.put(changed);
+    onSuccess: () => {
       onClose(true);
     },
   });

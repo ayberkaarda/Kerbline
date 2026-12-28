@@ -23,8 +23,11 @@ export interface Live {
   state: () => LiveState;
   start: () => void;
   stop: () => void;
-  /** Takes over what an answer to a request says, which can be faster than the stream. */
-  put: (order: Order) => void;
+  /**
+   * Sends a request about an order and takes over the answer, which can be faster than the stream. If the stream has
+   * said something about the order meanwhile, the answer may be older than that, so it is only given back.
+   */
+  ask: (id: number, request: () => Promise<Order>) => Promise<Order>;
   /** Does not wait for the next try. */
   retry: () => void;
 }
@@ -155,8 +158,14 @@ export function createLive(listen: Listen, load: () => Promise<BoardView>): Live
       if (!running) begin();
     },
     stop: halt,
-    put(order) {
-      if (state.board) set({ board: changed(state.board, { orders: [order], couriers: [] }) });
+    async ask(id, request) {
+      const before = state.board?.orders.get(id);
+      const order = await request();
+      const { board } = state;
+      if (board && board.orders.get(id) === before && !board.over.has(id)) {
+        set({ board: changed(board, { orders: [order], couriers: [] }) });
+      }
+      return order;
     },
     retry() {
       begin();

@@ -60,38 +60,38 @@ export function OverrideDialog({ order, courier, news, couriers, onClose }: Prop
   const written = text.trim();
 
   const save = useMutation({
-    mutationFn: (decided: Decision) => {
-      const params = { path: { id: order.id } };
-      const body = { reason: written };
-      switch (decided.act) {
-        case 'move':
-          return answer(
-            api.POST('/v1/orders/{id}/assign', {
-              params,
-              body: { ...body, courierId: decided.to.courierId, version: decided.to.version },
-            }),
-          );
-        case 'pin':
-          // An offer cannot be pinned. The courier gets the order instead, and that is pinned.
-          return order.state === 'OFFERED' && order.courierId !== null
-            ? answer(
-                api.POST('/v1/orders/{id}/assign', {
-                  params,
-                  body: { ...body, courierId: order.courierId, pin: true },
-                }),
-              )
-            : answer(api.POST('/v1/orders/{id}/pin', { params, body }));
-        case 'unpin':
-          return answer(api.POST('/v1/orders/{id}/unpin', { params, body }));
-        case 'drop':
-          return answer(api.POST('/v1/orders/{id}/unassign', { params, body }));
-      }
-    },
-    onSuccess: (changed) => {
-      live.put(changed);
+    mutationFn: (decided: Decision) => live.ask(order.id, () => send(decided)),
+    onSuccess: () => {
       onClose(true);
     },
   });
+  const send = (decided: Decision) => {
+    const params = { path: { id: order.id } };
+    const body = { reason: written };
+    switch (decided.act) {
+      case 'move':
+        return answer(
+          api.POST('/v1/orders/{id}/assign', {
+            params,
+            body: { ...body, courierId: decided.to.courierId, version: decided.to.version },
+          }),
+        );
+      case 'pin':
+        // An offer cannot be pinned. The courier gets the order instead, and that is pinned.
+        return order.state === 'OFFERED' && order.courierId !== null
+          ? answer(
+              api.POST('/v1/orders/{id}/assign', {
+                params,
+                body: { ...body, courierId: order.courierId, pin: true },
+              }),
+            )
+          : answer(api.POST('/v1/orders/{id}/pin', { params, body }));
+      case 'unpin':
+        return answer(api.POST('/v1/orders/{id}/unpin', { params, body }));
+      case 'drop':
+        return answer(api.POST('/v1/orders/{id}/unassign', { params, body }));
+    }
+  };
 
   // Each step is something new to read, so it begins at its heading.
   const step = save.isError ? 'failed' : decision ? 'confirm' : 'choose';
