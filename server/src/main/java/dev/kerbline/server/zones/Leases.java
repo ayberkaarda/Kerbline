@@ -20,8 +20,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Which zones this instance plans. All instances share them evenly, without talking to each other: each one looks at how
- * many there are and takes no more than its part. Only the clock of the database counts.
+ * Which zones this instance plans. All instances share them evenly, without talking to each other: each one looks at
+ * which ones there are and takes no more than its part. Only the clock of the database counts.
  */
 @Component
 public class Leases {
@@ -35,6 +35,8 @@ public class Leases {
             return epochs.keySet();
         }
     }
+
+    private record Taken(String zone, boolean hadHolder) {}
 
     private final JdbcClient jdbc;
     private final String me;
@@ -62,33 +64,39 @@ public class Leases {
                         on conflict (id) do update set alive_until = excluded.alive_until
                         """).param("me", me).param("lease", lease.toMillis()).update();
         int share = jdbc.sql("""
-                        select ceil((select count(*) from zone)::numeric
-                            / (select count(*) from instance where alive_until > clock_timestamp()))
-                        """).query(Integer.class).single();
+                        select z.count / i.count + case when i.before < z.count % i.count then 1 else 0 end
+                        from (select count(*) from zone) z,
+                            (select count(*), count(*) filter (where id < :me) as before
+                            from instance where alive_until > clock_timestamp()) i
+                        """).param("me", me).query(Integer.class).single();
         jdbc.sql("""
                         update zone set holder = null where id in (
                             select id from zone where holder = :me order by id offset :share for update)
                         """).param("me", me).param("share", share).update();
         int kept =
                 jdbc.sql("""
-                        update zone set held_until = clock_timestamp() + :lease * interval '1 ms' where holder = :me
+                        update zone set held_until = clock_timestamp() + :lease * interval '1 ms',
+                            epoch = epoch + case when held_until <= clock_timestamp() then 1 else 0 end
+                        where holder = :me
                         """).param("me", me).param("lease", lease.toMillis()).update();
-        List<String> news = jdbc.sql("""
+        List<Taken> news = jdbc.sql("""
                         update zone set holder = :me, epoch = epoch + 1,
                             held_until = clock_timestamp() + :lease * interval '1 ms'
                         where id in (
                             select id from zone where holder is null or held_until <= clock_timestamp()
                             order by id limit :free for update skip locked)
-                        returning id
+                        returning id, epoch > 1 as had_holder
                         """)
                 .param("me", me)
                 .param("lease", lease.toMillis())
                 .param("free", Math.max(0, share - kept))
-                .query(String.class)
+                .query((rs, _) -> new Taken(rs.getString("id"), rs.getBoolean("had_holder")))
                 .list();
         if (!news.isEmpty()) {
-            LOG.info("This instance plans the zones {} now", news);
-            taken.increment(news.size());
+            LOG.info(
+                    "This instance plans the zones {} now",
+                    news.stream().map(Taken::zone).toList());
+            news.stream().filter(Taken::hadHolder).forEach(_ -> taken.increment());
         }
         Held now = new Held(
                 me,
@@ -102,13 +110,15 @@ public class Leases {
      * Makes sure that nobody takes the zones of some orders until the transaction ends.
      *
      * @param then what this instance had when it began to plan
-     * @return the orders whose zones it has had all the time since then
+     * @return the orders whose zones it has had all the time since then. If its time is over, it has been away for so long
+     *     that the plan is old, even if nobody else has taken them yet
      */
     public Set<Long> keep(Collection<Long> orders, Held then) {
         Set<Long> kept = new HashSet<>();
         jdbc.sql("""
                         select o.id, z.id as zone, z.epoch from delivery_order o join zone z on z.id = o.zone
-                        where o.id in (:orders) and z.holder = :me order by z.id for share of z
+                        where o.id in (:orders) and z.holder = :me and z.held_until > clock_timestamp()
+                        order by z.id for share of z
                         """).param("orders", orders).param("me", then.instance()).query(rs -> {
             if (then.epochs().getOrDefault(rs.getString("zone"), -1L) == rs.getLong("epoch")) {
                 kept.add(rs.getLong("id"));
@@ -122,10 +132,11 @@ public class Leases {
     @Transactional
     public void leave() {
         isLeaving = true;
-        jdbc.sql("update zone set holder = null where holder = :me")
+        // In the same order as above, so that the two do not wait for each other.
+        jdbc.sql("delete from instance where id = :me or alive_until < clock_timestamp() - interval '1 day'")
                 .param("me", me)
                 .update();
-        jdbc.sql("delete from instance where id = :me or alive_until < clock_timestamp() - interval '1 day'")
+        jdbc.sql("update zone set holder = null where holder = :me")
                 .param("me", me)
                 .update();
     }
