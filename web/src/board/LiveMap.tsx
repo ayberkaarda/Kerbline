@@ -175,7 +175,11 @@ function OnTheMap({ board, now, chosen, onChoose, small }: Props & { small: bool
               <Link
                 to={`/orders/${first.id}`}
                 className="sign-foot"
-                aria-label={`#${first.id}${others.length > 0 ? ` and ${others.length} more` : ''} without a courier at ${first.pickup.name}, ${onSign(first, now)}`}
+                aria-label={
+                  others.length > 0
+                    ? `#${first.id} and ${others.length} more without a courier at ${first.pickup.name}`
+                    : `#${first.id} without a courier at ${first.pickup.name}, ${onSign(first, now)}`
+                }
                 tabIndex={i === 0 ? 0 : -1}
                 draggable={false}
                 data-step=""
