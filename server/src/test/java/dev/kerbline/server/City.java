@@ -29,7 +29,7 @@ public class City {
     /** Everything that happened before is over. */
     public void clear() {
         JdbcClient database = Infrastructure.superuser();
-        database.sql("truncate intervention, route_stop, assignment, offer, delivery_order, courier")
+        database.sql("truncate intervention, route_stop, assignment, offer, delivery_order, courier, zone, instance")
                 .update();
         clock.reset();
     }

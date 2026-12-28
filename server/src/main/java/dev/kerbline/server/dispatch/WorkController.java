@@ -3,9 +3,11 @@ package dev.kerbline.server.dispatch;
 import dev.kerbline.server.orders.OrderStore;
 import dev.kerbline.server.orders.OrderView;
 import dev.kerbline.server.web.ApiException;
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -35,10 +37,12 @@ class WorkController {
 
     private final DispatchService dispatch;
     private final OrderStore orders;
+    private final MeterRegistry metrics;
 
-    WorkController(DispatchService dispatch, OrderStore orders) {
+    WorkController(DispatchService dispatch, OrderStore orders, MeterRegistry metrics) {
         this.dispatch = dispatch;
         this.orders = orders;
+        this.metrics = metrics;
     }
 
     @PostMapping("/picked-up")
@@ -49,8 +53,14 @@ class WorkController {
 
     @PostMapping("/delivered")
     OrderView delivered(@PathVariable long id, @Valid @RequestBody CourierRequest request) {
-        dispatch.delivered(id, request.courierId());
-        return order(id);
+        boolean isFirst = dispatch.delivered(id, request.courierId());
+        OrderView order = order(id);
+        if (isFirst) {
+            boolean isLate = Objects.requireNonNull(order.deliveredAt()).isAfter(order.dueUntil());
+            metrics.counter("kerbline.deliveries", "promise", isLate ? "broken" : "kept")
+                    .increment();
+        }
+        return order;
     }
 
     /** The courier cannot do it after all. Somebody else gets it. */

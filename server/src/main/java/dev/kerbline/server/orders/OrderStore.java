@@ -130,16 +130,19 @@ public class OrderStore {
                 .list();
     }
 
-    /** Orders without a courier that will be ready soon, the most urgent first. */
-    public List<OrderRow> open(Instant readyBefore, int limit) {
-        return jdbc.sql(SELECT + """
-                        where o.state = 'PLACED' and o.ready_at <= :readyBefore
+    /** Orders of some zones without a courier that will be ready soon, the most urgent first. */
+    public List<OrderRow> open(Collection<String> zones, Instant readyBefore, int limit) {
+        return zones.isEmpty()
+                ? List.of()
+                : jdbc.sql(SELECT + """
+                        where o.state = 'PLACED' and o.zone in (:zones) and o.ready_at <= :readyBefore
                         order by o.due_until, o.id limit :limit
                         """)
-                .param("readyBefore", time(readyBefore))
-                .param("limit", limit)
-                .query(ROW)
-                .list();
+                        .param("zones", zones)
+                        .param("readyBefore", time(readyBefore))
+                        .param("limit", limit)
+                        .query(ROW)
+                        .list();
     }
 
     /** Orders that are not over yet, the most urgent first. */

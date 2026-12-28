@@ -37,7 +37,7 @@ class RaceTest {
     City city;
 
     @Autowired
-    Planner planner;
+    TestRounds rounds;
 
     @BeforeEach
     void clear() {
@@ -55,7 +55,9 @@ class RaceTest {
         List<Future<?>> work = new ArrayList<>();
         try (ExecutorService threads = Executors.newVirtualThreadPerTaskExecutor()) {
             for (int i = 0; i < PLANNERS; i++) {
-                work.add(threads.submit(until(isOver, () -> planner.run())));
+                // Each one is another instance.
+                Planner planner = rounds.anotherPlanner();
+                work.add(threads.submit(until(isOver, planner::run)));
             }
             for (String courier : couriers) {
                 work.add(threads.submit(until(isOver, () -> nextStop(courier))));

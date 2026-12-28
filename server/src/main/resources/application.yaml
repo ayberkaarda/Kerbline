@@ -37,6 +37,13 @@ spring:
       auto-offset-reset: latest
       enable-auto-commit: false
       max-poll-records: 1000
+      heartbeat-interval: 3s
+      properties:
+        # As long as the lease of a zone. Until then nobody reads what the couriers of a dead instance send, and 45
+        # seconds, which is the default, would be nearly as long as a place is good for planning.
+        session.timeout.ms: 10000
+        # Whoever comes or goes does not stop the others.
+        partition.assignment.strategy: org.apache.kafka.clients.consumer.CooperativeStickyAssignor
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       value-deserializer: org.apache.kafka.common.serialization.ByteArrayDeserializer
     listener:
@@ -89,6 +96,13 @@ kerbline:
     map: ${KERBLINE_MAP:classpath:maps/ljubljana.roads.gz}
     # The ways to so many stops are remembered, with about 100 KB for each.
     stops: 1000
+  zones:
+    # Different for each instance. Empty means a random name.
+    instance: ${KERBLINE_INSTANCE:${HOSTNAME:}}
+    # An instance that says nothing for so long loses its zones to the others.
+    lease: 10s
+    # Couriers so many meters beyond the border of a zone are planned with too.
+    reach: 3000
   offers:
     # A courier has so much time to answer.
     timeout: ${KERBLINE_OFFER_TIMEOUT:40s}
@@ -130,6 +144,9 @@ management:
     distribution:
       percentiles-histogram:
         http.server.requests: true
+        kerbline.round: true
+        kerbline.planning: true
+        kerbline.positions.delay: true
   observations:
     enable:
       # Every second a trace that says nothing.
