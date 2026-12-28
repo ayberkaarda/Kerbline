@@ -50,4 +50,23 @@ test('nothing is asked of other hosts, and the policy of the page forbids it', a
   await expect(page.locator('canvas').first()).toBeVisible();
   expect([...hosts]).toEqual([new URL(baseURL ?? '').origin]);
   expect(refused).toEqual([]);
+
+  // No such host exists, so nothing would leave this computer without the policy either.
+  const refusedBy = await page.evaluate(
+    () =>
+      new Promise<string>((done) => {
+        document.addEventListener('securitypolicyviolation', (event) => {
+          done(event.effectiveDirective);
+        });
+        void fetch('https://kerbline.invalid/').catch(() => {
+          setTimeout(() => {
+            done('nobody');
+          }, 1_000);
+        });
+      }),
+  );
+  expect(refusedBy).toBe('connect-src');
+  const policy = (await page.request.get('/')).headers()['content-security-policy'];
+  expect(policy).toContain("default-src 'none'");
+  expect(policy).toContain("script-src 'self'");
 });

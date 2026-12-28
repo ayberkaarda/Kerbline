@@ -67,8 +67,8 @@ test('a lost connection is said, and the page comes back by itself', async ({ pa
   await page.reload();
   await expect(page.getByText('Connection lost.')).toBeVisible();
   await page.unroute('**/v1/live');
-  await page.getByRole('button', { name: 'Try now' }).click();
-  await expect(page.getByText('Sample data', { exact: true })).toBeVisible();
+  // Nobody presses "Try now". The longest pause between two tries is 15 seconds.
+  await expect(page.getByText('Sample data', { exact: true })).toBeVisible({ timeout: 20_000 });
   const { id } = await world.order(8);
   await expect(page.getByRole('link', { name: new RegExp(`#${id}`) })).toBeVisible();
   await world.call('POST', `/v1/orders/${id}/cancel`);
