@@ -46,23 +46,30 @@ class SecurityConfiguration {
                         .permitAll()
                         .requestMatchers("/openapi/**", "/docs", "/swagger-ui/**")
                         .permitAll()
+                        // The token in the path is the key.
+                        .requestMatchers(HttpMethod.GET, "/v1/tracking/*", "/v1/tracking/*/live")
+                        .permitAll()
                         .requestMatchers("/v1/me")
                         .authenticated()
                         .requestMatchers("/v1/keys/**")
                         .hasAuthority(Right.KEYS.name())
                         .requestMatchers(HttpMethod.POST, "/v1/orders", "/v1/orders/*/cancel")
                         .hasAuthority(Right.ORDER.name())
-                        .requestMatchers(HttpMethod.GET, "/v1/orders/*", "/v1/orders/*/estimate")
+                        .requestMatchers(
+                                HttpMethod.GET, "/v1/orders/*", "/v1/orders/*/estimate", "/v1/orders/*/tracking")
                         .hasAnyAuthority(Right.READ.name(), Right.ORDER.name())
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/v1/positions",
                                 "/v1/orders/*/picked-up",
                                 "/v1/orders/*/delivered",
+                                "/v1/orders/*/give-back",
+                                "/v1/offers/*/accept",
+                                "/v1/offers/*/reject",
                                 "/v1/couriers/*/start-shift",
                                 "/v1/couriers/*/end-shift")
                         .hasAuthority(Right.REPORT.name())
-                        .requestMatchers(HttpMethod.GET, "/v1/couriers/*")
+                        .requestMatchers(HttpMethod.GET, "/v1/couriers/*", "/v1/offers/*")
                         .hasAnyAuthority(Right.READ.name(), Right.REPORT.name())
                         .requestMatchers(HttpMethod.GET, "/v1/**")
                         .hasAuthority(Right.READ.name())
