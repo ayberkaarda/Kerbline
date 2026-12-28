@@ -1,0 +1,93 @@
+package dev.kerbline.server.dispatch;
+
+import dev.kerbline.planning.Plan;
+import dev.kerbline.planning.Snapshot;
+import dev.kerbline.planning.Strategy;
+import dev.kerbline.planning.TravelTimes;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
+import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
+import org.springframework.dao.DataAccessException;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.TransactionException;
+
+/**
+ * Looks for couriers again and again. A round reads the world, plans without holding a lock, and stores the plan of
+ * each courier on its own, so what has changed meanwhile only voids its own part.
+ */
+@Component
+class Planner {
+
+    private static final Logger LOG = LoggerFactory.getLogger(Planner.class);
+
+    private final SnapshotReader snapshots;
+    private final Strategy strategy;
+    private final TravelTimes travel;
+    private final DispatchService dispatch;
+    private final Timer planning;
+    private final Counter stored;
+    private final Counter refused;
+
+    Planner(
+            SnapshotReader snapshots,
+            Strategy strategy,
+            TravelTimes travel,
+            DispatchService dispatch,
+            MeterRegistry metrics) {
+        this.snapshots = snapshots;
+        this.strategy = strategy;
+        this.travel = travel;
+        this.dispatch = dispatch;
+        this.planning = metrics.timer("kerbline.planning", "strategy", strategy.name());
+        this.stored = metrics.counter("kerbline.assignments", "result", "stored");
+        this.refused = metrics.counter("kerbline.assignments", "result", "refused");
+    }
+
+    /** What a round has done. */
+    record Round(int planned, int stored) {}
+
+    Round run() {
+        Snapshot snapshot = snapshots.read();
+        if (snapshot.orders().isEmpty() || snapshot.couriers().isEmpty()) {
+            return new Round(0, 0);
+        }
+        Plan plan = planning.record(() -> strategy.plan(snapshot, travel));
+        int planned = 0;
+        int kept = 0;
+        for (Plan.NewRoute route : plan.routes()) {
+            planned += route.orders().size();
+            try {
+                List<Long> orders = dispatch.store(route, strategy.name());
+                kept += orders.size();
+            } catch (DataAccessException | TransactionException e) {
+                // The next round plans it again.
+                LOG.warn("Could not store the route of courier {}: {}", route.courierId(), e.getMessage());
+            }
+        }
+        stored.increment(kept);
+        refused.increment(planned - kept);
+        return new Round(planned, kept);
+    }
+
+    /** The clock of the rounds. */
+    @Component
+    @ConditionalOnBooleanProperty("kerbline.planning.enabled")
+    static class Rounds {
+
+        private final Planner planner;
+
+        Rounds(Planner planner) {
+            this.planner = planner;
+        }
+
+        @Scheduled(fixedDelayString = "${kerbline.planning.every}")
+        void next() {
+            planner.run();
+        }
+    }
+}
