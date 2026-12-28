@@ -4,6 +4,8 @@ import dev.kerbline.domain.Track;
 import dev.kerbline.domain.Track.Judged;
 import dev.kerbline.domain.Track.Verdict;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -11,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
+import java.util.concurrent.TimeUnit;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -28,11 +31,15 @@ class PositionListener {
     private final TrackStore tracks;
     private final JsonMapper json;
     private final MeterRegistry metrics;
+    private final Clock clock;
+    private final Timer delay;
 
-    PositionListener(TrackStore tracks, JsonMapper json, MeterRegistry metrics) {
+    PositionListener(TrackStore tracks, JsonMapper json, MeterRegistry metrics, Clock clock) {
         this.tracks = tracks;
         this.json = json;
         this.metrics = metrics;
+        this.clock = clock;
+        this.delay = metrics.timer("kerbline.positions.delay");
         for (Verdict verdict : Verdict.values()) {
             count(verdict, 0);
         }
@@ -51,6 +58,7 @@ class PositionListener {
         Map<String, Track> changed = new HashMap<>();
         Map<String, CourierReading> believed = new LinkedHashMap<>();
         List<Verdict> verdicts = new ArrayList<>(records.size());
+        List<Long> sent = new ArrayList<>(records.size());
         for (ConsumerRecord<String, byte[]> message : records) {
             CourierReading reading;
             try {
@@ -65,6 +73,7 @@ class PositionListener {
             // The producer of this program wrote the time, so it is the clock of a server.
             Judged judged = track.judge(reading.reading(), Instant.ofEpochMilli(message.timestamp()));
             verdicts.add(judged.verdict());
+            sent.add(message.timestamp());
             if (!judged.track().equals(track)) {
                 changed.put(id, judged.track());
             }
@@ -80,6 +89,8 @@ class PositionListener {
         }
         // Only now: a batch that failed comes again.
         verdicts.forEach(verdict -> count(verdict, 1));
+        long now = clock.millis();
+        sent.forEach(at -> delay.record(Math.max(0, now - at), TimeUnit.MILLISECONDS));
     }
 
     private void count(Verdict verdict, int amount) {
