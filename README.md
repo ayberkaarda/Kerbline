@@ -2,7 +2,7 @@
 
 Real-time courier dispatch: it gives delivery orders to moving couriers and keeps the times that recipients were promised.
 
-> **Under construction.** Four of six phases are done: orders, couriers and positions, travel times on the streets of a city, three planning strategies with [a comparison](docs/strategies.md), and offers, reassignment, manual override and live streams. See [docs/architecture.md](docs/architecture.md) for how it is built and [docs/adr](docs/adr) for the reasons.
+> **Under construction.** Five of six phases are done: orders, couriers and positions, travel times on the streets of a city, three planning strategies with [a comparison](docs/strategies.md), offers, reassignment, manual override and live streams, and zones that several instances share, with [measurements](docs/benchmarks.md) of failures and load. See [docs/architecture.md](docs/architecture.md) for how it is built and [docs/adr](docs/adr) for the reasons.
 
 ```bash
 docker compose up -d --build --wait server
