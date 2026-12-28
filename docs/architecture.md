@@ -35,6 +35,7 @@ flowchart LR
 | `geo` | The index of couriers, the streets and travel times. Compiles against the JDK alone ([ADR-0006](adr/0006-an-index-of-our-own.md), [ADR-0007](adr/0007-travel-times-on-streets.md)) |
 | `planning` | Strategies and timetables. Also needs no framework ([ADR-0002](adr/0002-a-modular-monolith.md)) |
 | `server` | The API, the positions and the planning rounds |
+| `simulator` | Invented days in Ljubljana, to compare the strategies |
 
 ## States of an order
 
@@ -56,10 +57,20 @@ An order that is on board cannot be cancelled and goes to nobody else.
 ## A planning round
 
 1. Read the orders without a courier, the couriers on duty with their routes, and their places.
-2. Let the strategy plan. `nearest` gives each order to the courier who is nearest to the shop and can keep the promise, the most urgent order first, always at the end of the route.
+2. Let the strategy plan, for half a second at most. There are three of them, and [strategies.md](strategies.md) compares them.
 3. Store the new route of each courier, if the courier has not changed since step 1.
 
 A round begins a second after the last one ended.
+
+## What a plan has to keep to
+
+These rules are the same for all strategies ([ADR-0008](adr/0008-three-strategies-one-set-of-rules.md)):
+
+- Never more on board than what fits, and every pickup before its drop-off.
+- No accepted order becomes late because of a new one, or later than it is already.
+- A new order comes in time, unless it has waited for too long ([ADR-0005](adr/0005-late-is-better-than-never.md)).
+- The route ends within the shift.
+- The stops that a courier has already keep their order.
 
 ## How long a ride takes
 
