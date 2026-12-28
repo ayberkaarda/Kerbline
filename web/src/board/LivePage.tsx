@@ -132,7 +132,7 @@ export function LivePage() {
   );
 }
 
-const NOTHING: Board = { orders: new Map(), couriers: new Map() };
+const NOTHING: Board = { orders: new Map(), couriers: new Map(), over: new Map() };
 
 function Heading({ id, count, children }: { id: string; count: number; children: ReactNode }) {
   return (

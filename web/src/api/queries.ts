@@ -40,13 +40,14 @@ export function usePath(courier: Courier | undefined) {
 
 const one = (id: number) => ({ params: { path: { id } } });
 
-/** An order that may be over already. `news` changes whenever something happens to it. */
-export function useOrder(id: number, news: string) {
+/** An order that the board does not have, because it is over or does not exist. */
+export function useOrder(id: number, enabled: boolean) {
   const { api } = useConsole();
   return useQuery({
-    queryKey: ['order', id, 'view', news],
+    queryKey: ['order', id, 'view'],
     queryFn: () => answer(api.GET('/v1/orders/{id}', one(id))),
-    placeholderData: (before) => (before?.id === id ? before : undefined),
+    enabled,
+    staleTime: 0,
   });
 }
 

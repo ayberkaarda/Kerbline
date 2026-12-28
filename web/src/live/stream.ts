@@ -66,7 +66,7 @@ export function createLive(listen: Listen, load: () => Promise<BoardView>): Live
       heardAt = Date.now();
       set({
         status: { name: 'live' },
-        board: waiting.reduce(changed, fromView(view)),
+        board: waiting.reduce(changed, { ...fromView(view), over: state.board?.over ?? new Map() }),
         ahead: Date.parse(view.at) - Date.now(),
       });
     } else if (name === 'changes') {

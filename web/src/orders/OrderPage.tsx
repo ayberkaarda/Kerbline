@@ -56,8 +56,10 @@ function OrderLoader({ id }: { id: number }) {
         ' ',
       )
     : 'over';
-  const asked = useOrder(id, news);
-  const order = onBoard ?? asked.data;
+  // An order never comes back once it is over, so nothing can be newer than that.
+  const known = board?.over.get(id) ?? onBoard;
+  const asked = useOrder(id, known === undefined);
+  const order = known ?? asked.data;
 
   if (!order) {
     if (asked.error instanceof Refused && asked.error.status === 404) return <NoSuchOrder />;
