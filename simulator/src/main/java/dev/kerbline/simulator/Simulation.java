@@ -5,6 +5,7 @@ import dev.kerbline.domain.Stop;
 import dev.kerbline.geo.TravelTimes;
 import dev.kerbline.planning.Budget;
 import dev.kerbline.planning.Plan;
+import dev.kerbline.planning.Rescue;
 import dev.kerbline.planning.Snapshot;
 import dev.kerbline.planning.Snapshot.Courier;
 import dev.kerbline.planning.Snapshot.OpenOrder;
@@ -15,6 +16,9 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Plays a day with one strategy. Time jumps from round to round, so ten hours take seconds. The planner knows only
@@ -26,7 +30,16 @@ final class Simulation implements Rider.Listener {
     private static final Duration HORIZON = Duration.ofMinutes(30);
     private static final Duration PATIENCE = Duration.ofMinutes(3);
 
+    /** How often a courier does not want an order, in percent. */
+    private static final int REJECTIONS = 5;
+
+    /** Nobody is asked again so soon for an order that they did not want or could not bring. */
+    private static final Duration PAUSE = Duration.ofMinutes(10);
+
+    private static final Duration BEHIND = Duration.ofMinutes(2);
+
     private static final class Progress {
+        private final Map<String, Instant> refusals = new HashMap<>();
         private final Day.Request request;
         private OrderState state = OrderState.PLACED;
         private Instant deliveredAt = Instant.MAX;
@@ -40,15 +53,19 @@ final class Simulation implements Rider.Listener {
     private final Strategy strategy;
     private final TravelTimes travel;
     private final int iterations;
+    private final boolean isHelped;
     private final Map<Long, Progress> orders = new HashMap<>();
     private final Map<String, Rider> riders = new HashMap<>();
     private final List<Double> planningMillis = new ArrayList<>();
+    private int moved;
 
-    Simulation(Day day, Strategy strategy, TravelTimes travel, int iterations) {
+    /** @param isHelped whether orders go to somebody else when their courier has fallen behind */
+    Simulation(Day day, Strategy strategy, TravelTimes travel, int iterations, boolean isHelped) {
         this.day = day;
         this.strategy = strategy;
         this.travel = travel;
         this.iterations = iterations;
+        this.isHelped = isHelped;
         day.requests().forEach(request -> orders.put(request.order().id(), new Progress(request)));
         for (int i = 0; i < day.workers().size(); i++) {
             Day.Worker worker = day.workers().get(i);
@@ -83,6 +100,9 @@ final class Simulation implements Rider.Listener {
             for (Day.Worker worker : day.workers()) {
                 riders.get(worker.id()).goOn(before, now, this);
             }
+            if (isHelped) {
+                helpThoseBehind(now);
+            }
             plan(now);
             before = now;
         }
@@ -95,9 +115,67 @@ final class Simulation implements Rider.Listener {
                         && !request.order().readyAt().isAfter(now.plus(HORIZON))
                         && orders.get(request.order().id()).state == OrderState.PLACED)
                 .map(request -> new OpenOrder(
-                        request.order(), !now.isBefore(request.placedAt().plus(PATIENCE))))
+                        request.order(),
+                        !now.isBefore(request.placedAt().plus(PATIENCE)),
+                        refusals(request.order().id(), now)))
                 .toList();
-        List<Courier> couriers = day.workers().stream()
+        List<Courier> couriers = couriers(now);
+        if (open.isEmpty() || couriers.isEmpty()) {
+            return;
+        }
+        Snapshot snapshot = new Snapshot(now, open, couriers);
+        long start = System.nanoTime();
+        Plan plan = strategy.plan(snapshot, travel, Budget.of(1, iterations));
+        planningMillis.add((System.nanoTime() - start) / 1e6);
+        for (Plan.NewRoute route : plan.routes()) {
+            if (isRejected(route)) {
+                route.orders().forEach(order -> orders.get(order).refusals.put(route.courierId(), now));
+                continue;
+            }
+            riders.get(route.courierId()).change(route.route(), now);
+            route.orders().forEach(order -> orders.get(order).state = OrderState.ASSIGNED);
+        }
+    }
+
+    /** A courier says the same about an order on every such day, whichever strategy asks. */
+    private boolean isRejected(Plan.NewRoute route) {
+        return route.orders().stream()
+                .anyMatch(order -> new Random(31 * (31 * day.begins().getEpochSecond() + order)
+                                        + route.courierId().hashCode())
+                                .nextInt(100)
+                        < REJECTIONS);
+    }
+
+    private Set<String> refusals(long order, Instant now) {
+        return orders.get(order).refusals.entrySet().stream()
+                .filter(refusal -> refusal.getValue().plus(PAUSE).isAfter(now))
+                .map(Map.Entry::getKey)
+                .collect(Collectors.toSet());
+    }
+
+    private void helpThoseBehind(Instant now) {
+        Set<Long> movable = riders.values().stream()
+                .flatMap(rider -> rider.route().stops().stream()
+                        .filter(stop -> stop.kind() == Stop.Kind.PICKUP)
+                        .map(stop -> stop.order().id())
+                        .filter(order -> !rider.isWaitingFor(order)))
+                .collect(Collectors.toSet());
+        if (movable.isEmpty()) {
+            return;
+        }
+        Snapshot snapshot = new Snapshot(now, List.of(), couriers(now));
+        for (Rescue.Behind behind : Rescue.find(snapshot, movable, BEHIND, travel, Budget.of(1, iterations))) {
+            Progress order = orders.get(behind.order());
+            Rider rider = riders.get(behind.courierId());
+            rider.change(rider.route().without(behind.order()), now);
+            order.state = OrderState.PLACED;
+            order.refusals.put(behind.courierId(), now);
+            moved++;
+        }
+    }
+
+    private List<Courier> couriers(Instant now) {
+        return day.workers().stream()
                 .filter(worker -> !now.isBefore(worker.shiftBegins())
                         && now.isBefore(worker.shiftEnds())
                         && !worker.isSilent(now))
@@ -112,17 +190,6 @@ final class Simulation implements Rider.Listener {
                             rider.route());
                 })
                 .toList();
-        if (open.isEmpty() || couriers.isEmpty()) {
-            return;
-        }
-        Snapshot snapshot = new Snapshot(now, open, couriers);
-        long start = System.nanoTime();
-        Plan plan = strategy.plan(snapshot, travel, Budget.of(1, iterations));
-        planningMillis.add((System.nanoTime() - start) / 1e6);
-        for (Plan.NewRoute route : plan.routes()) {
-            riders.get(route.courierId()).change(route.route(), now);
-            route.orders().forEach(order -> orders.get(order).state = OrderState.ASSIGNED);
-        }
     }
 
     private Result result() {
@@ -148,6 +215,6 @@ final class Simulation implements Rider.Listener {
             meters += rider.meters();
             waited += rider.waited().toMillis() / 60_000.0;
         }
-        return new Result(inTime, late, never, lateMinutes, meters, waited, planningMillis);
+        return new Result(inTime, late, never, lateMinutes, meters, waited, moved, planningMillis);
     }
 }

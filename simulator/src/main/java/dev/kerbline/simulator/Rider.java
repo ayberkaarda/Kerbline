@@ -71,6 +71,11 @@ final class Rider {
         return place;
     }
 
+    /** Whether the courier is at the counter for this order already. */
+    boolean isWaitingFor(long order) {
+        return doing == Doing.STANDING && goal.order().id() == order;
+    }
+
     double meters() {
         return meters;
     }
@@ -83,7 +88,8 @@ final class Rider {
     void change(Route next, Instant now) {
         route = next;
         version++;
-        if (doing == Doing.RIDING && !next.stops().getFirst().equals(goal)) {
+        boolean isGoalGone = next.stops().isEmpty() || !next.stops().getFirst().equals(goal);
+        if (doing == Doing.RIDING && isGoalGone) {
             meters += lineMeters * share(now);
             doing = Doing.NOTHING;
         }
@@ -120,12 +126,17 @@ final class Rider {
                         return;
                     }
                     Stop done = goal;
-                    route = done.kind() == Stop.Kind.PICKUP
-                            ? route.afterPickup(done.order().id())
-                            : route.without(done.order().id());
-                    version++;
                     doing = Doing.NOTHING;
                     at = leaves;
+                    try {
+                        route = done.kind() == Stop.Kind.PICKUP
+                                ? route.afterPickup(done.order().id())
+                                : route.without(done.order().id());
+                    } catch (Route.ImpossibleRoute _) {
+                        // The plan has changed meanwhile, and something else has to be fetched first.
+                        continue;
+                    }
+                    version++;
                     listener.done(this, done, begins);
                 }
             }

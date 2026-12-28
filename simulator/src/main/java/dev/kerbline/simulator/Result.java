@@ -11,6 +11,7 @@ import java.util.List;
  * @param lateMinutes how much too late the late ones were, all together
  * @param meters what the couriers rode
  * @param waitedMinutes how long they stood in front of doors for nothing
+ * @param moved orders that went to somebody else because their courier had fallen behind
  * @param planningMillis how long each round took that had something to plan
  */
 record Result(
@@ -20,6 +21,7 @@ record Result(
         double lateMinutes,
         double meters,
         double waitedMinutes,
+        int moved,
         List<Double> planningMillis) {
 
     Result {
@@ -32,6 +34,6 @@ record Result(
 
     /** The same without the times of the machine. */
     Result withoutTimes() {
-        return new Result(inTime, late, never, lateMinutes, meters, waitedMinutes, List.of());
+        return new Result(inTime, late, never, lateMinutes, meters, waitedMinutes, moved, List.of());
     }
 }

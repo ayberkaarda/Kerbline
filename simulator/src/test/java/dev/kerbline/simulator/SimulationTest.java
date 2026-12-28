@@ -21,7 +21,7 @@ class SimulationTest {
     }
 
     private static Result play(Strategy strategy, long seed, int orders) {
-        return new Simulation(Day.of(CITY, seed, orders, 12), strategy, TRAVEL, 30).run();
+        return new Simulation(Day.of(CITY, seed, orders, 12), strategy, TRAVEL, 30, true).run();
     }
 
     @ParameterizedTest
