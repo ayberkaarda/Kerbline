@@ -21,15 +21,28 @@ eventually() { # seconds what command
   done
   echo "ok: $2 ($((SECONDS - start)) s)"
 }
-place() { echo "{\"positions\":[{\"courierId\":\"$run\",\"at\":\"$(at now)\",\"latitude\":46.0480,\"longitude\":14.5000}]}"; }
+place() { echo "{\"positions\":[{\"courierId\":\"$run\",\"at\":\"${1:-$(at now)}\",\"latitude\":46.0480,\"longitude\":14.5000}]}"; }
 order() { # reference
   call POST /v1/orders "{\"reference\":\"$run-$1\",\"size\":1,
     \"pickup\":{\"name\":\"Copper Ladle\",\"latitude\":46.0500,\"longitude\":14.5000},
     \"dropoff\":{\"name\":\"9 Cinder Row\",\"latitude\":46.0600,\"longitude\":14.5000},
     \"readyAt\":\"$(at now)\",\"dueFrom\":\"$(at now)\",\"dueUntil\":\"$(at '+90 minutes')\"}" | grep -o '^{"id":[0-9]*' | cut -d: -f2
 }
+answers() { # status what method path [body]
+  local got
+  got=$(status "${@:3}")
+  [ "$got" = "$1" ] || { echo "failed: $2 (the answer was $got and not $1)" >&2; exit 1; }
+  echo "ok: $2"
+}
 has_courier() { call GET "/v1/orders/$1" | grep -q '"state":"OFFERED"\|"state":"ASSIGNED"'; }
-fresh() { call POST /v1/positions "$(place)" > /dev/null; call GET "/v1/couriers/$run" | grep -q '"fresh":true'; }
+# A place from before would still be fresh for a minute. So this one has to be seen, and no other.
+fresh() {
+  local now
+  now=$(at now)
+  call POST /v1/positions "$(place "$now")" > /dev/null || return 1
+  sleep 0.3
+  call GET "/v1/couriers/$run" | grep -q "\"at\":\"$now"
+}
 
 call POST /v1/couriers "{\"id\":\"$run\",\"vehicle\":\"CAR\",\"capacity\":12}" > /dev/null
 call POST "/v1/couriers/$run/start-shift" "{\"endsAt\":\"$(at '+3 hours')\"}" > /dev/null
@@ -38,13 +51,13 @@ eventually 30 "the courier is seen" fresh
 docker compose stop -t 2 redis > /dev/null 2>&1
 first=$(order redis)
 eventually 20 "without Redis, orders still get a courier" "has_courier $first"
-[ "$(status POST /v1/positions "$(place)")" = 202 ] && echo "ok: without Redis, positions are taken and wait in Kafka"
+answers 202 "without Redis, positions are taken and wait in Kafka" POST /v1/positions "$(place)"
 docker compose start redis > /dev/null 2>&1
 eventually 60 "Redis is back, and places arrive again" fresh
 call POST "/v1/orders/$first/cancel" > /dev/null
 
 docker compose stop -t 2 kafka > /dev/null 2>&1
-[ "$(status POST /v1/positions "$(place)")" = 503 ] && echo "ok: without Kafka, the phones are told to try again"
+answers 503 "without Kafka, the phones are told to try again" POST /v1/positions "$(place)"
 second=$(order kafka)
 eventually 20 "without Kafka, orders still get a courier" "has_courier $second"
 docker compose start kafka > /dev/null 2>&1
@@ -52,7 +65,7 @@ eventually 90 "Kafka is back, and places arrive again" fresh
 call POST "/v1/orders/$second/cancel" > /dev/null
 
 docker compose stop -t 2 postgres > /dev/null 2>&1
-[ "$(status GET /v1/board)" = 503 ] && echo "ok: without PostgreSQL, the API says so"
+answers 503 "without PostgreSQL, the API says so" GET /v1/board
 docker compose start postgres > /dev/null 2>&1
 eventually 60 "PostgreSQL is back, and so is the API" "[ \"\$(status GET /v1/board)\" = 200 ]"
 eventually 30 "places arrive" fresh
