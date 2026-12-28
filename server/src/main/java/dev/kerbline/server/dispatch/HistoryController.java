@@ -40,9 +40,17 @@ class HistoryController {
             @Nullable String note,
             List<CandidateView> candidates) {}
 
-    /** What a dispatcher did. */
+    /**
+     * What somebody did by hand.
+     *
+     * @param courierId null if nobody had the order when it was cancelled
+     */
     record InterventionView(
-            InterventionStore.Action action, String courierId, String reason, String madeBy, Instant madeAt) {}
+            InterventionStore.Action action,
+            @Nullable String courierId,
+            String reason,
+            String madeBy,
+            Instant madeAt) {}
 
     /** All of it, the newest first. */
     record HistoryView(long orderId, List<AssignmentView> assignments, List<InterventionView> interventions) {}

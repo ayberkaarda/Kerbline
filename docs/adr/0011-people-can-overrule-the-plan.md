@@ -16,7 +16,7 @@ A dispatcher knows things that the plan does not: a door that is hard to find, a
 
 **The version of the courier goes with the decision.** If the courier has got something else since the dispatcher looked, the answer is `changed`, and they look again.
 
-**A reason is required.** It is stored with the name of the key, in a table that the program can only add to. A pin keeps the order with its courier until a dispatcher takes it off again.
+**A reason is required.** It is stored with the name of the key, in a table that the program can only add to. A pin keeps the order with its courier until a dispatcher takes it off again. Cancelling may have a reason too. The console asks for one, but the program of a shop need not give any.
 
 ## Consequences
 

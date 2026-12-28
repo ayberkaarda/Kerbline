@@ -252,10 +252,11 @@ class DispatchService {
     /**
      * The shop takes the order back, which is possible until a courier has it on board.
      *
+     * @param reason stored if there is one, but only the first time
      * @return false if somebody else got the order in this moment. Then nothing is changed, and the caller asks again
      */
     @Transactional
-    boolean cancel(long order) {
+    boolean cancel(long order, @Nullable String reason, String madeBy) {
         Held held = hold(order, null);
         if (held == null) {
             return false;
@@ -269,6 +270,9 @@ class DispatchService {
             routes.end(order, Ending.CANCELLED, null);
             routes.replace(held.from().id(), after);
             offers.closeIfEmpty(held.from().id());
+        }
+        if (reason != null) {
+            interventions.add(order, held.from() == null ? null : held.from().id(), Action.CANCEL, reason, madeBy);
         }
         return true;
     }

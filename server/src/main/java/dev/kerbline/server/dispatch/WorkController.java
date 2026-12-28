@@ -1,5 +1,6 @@
 package dev.kerbline.server.dispatch;
 
+import dev.kerbline.server.access.Caller;
 import dev.kerbline.server.orders.OrderStore;
 import dev.kerbline.server.orders.OrderView;
 import dev.kerbline.server.web.ApiException;
@@ -10,6 +11,7 @@ import jakarta.validation.constraints.Size;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -32,6 +34,13 @@ class WorkController {
     record GiveBackRequest(
             @NotBlank String courierId,
             @Nullable @Size(min = 1, max = 500) String note) {}
+
+    /**
+     * Why an order is not wanted any more.
+     *
+     * @param reason stays in the history of the order
+     */
+    record CancelRequest(@Nullable @Size(max = 500) String reason) {}
 
     private static final int ATTEMPTS = 5;
 
@@ -70,10 +79,18 @@ class WorkController {
         return order(id);
     }
 
+    /** The body is optional. */
     @PostMapping("/cancel")
-    OrderView cancel(@PathVariable long id) {
+    OrderView cancel(
+            @PathVariable long id,
+            @Valid @RequestBody(required = false) @Nullable CancelRequest request,
+            @AuthenticationPrincipal Caller caller) {
+        String said = request == null || request.reason() == null
+                ? ""
+                : request.reason().strip();
+        String reason = said.isEmpty() ? null : said;
         for (int i = 0; i < ATTEMPTS; i++) {
-            if (dispatch.cancel(id)) {
+            if (dispatch.cancel(id, reason, caller.name())) {
                 return order(id);
             }
         }
