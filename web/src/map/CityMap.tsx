@@ -1,6 +1,5 @@
 import {
   createContext,
-  type CSSProperties,
   type ReactNode,
   useContext,
   useEffect,
@@ -221,13 +220,13 @@ interface TagProps {
   /** Lower gets the better place. */
   rank: number;
   kind?: 'beside' | 'post' | 'place';
-  /** Pixels between the place and the tag, or the end of its post. */
+  /** Pixels between the place and the tag. */
   gap?: number;
   children: ReactNode;
 }
 
 /** Words next to a place. They are left out where they would cover something, so they never say anything new. */
-export function Tag({ at, rank, kind = 'beside', gap = kind === 'beside' ? 24 : 0, children }: TagProps) {
+export function Tag({ at, rank, kind = 'beside', gap = 24, children }: TagProps) {
   const engine = useEngine();
   const id = useId();
   const ref = useRef<HTMLDivElement>(null);
@@ -250,12 +249,7 @@ export function Tag({ at, rank, kind = 'beside', gap = kind === 'beside' ? 24 : 
     [engine, id],
   );
   return (
-    <div
-      ref={ref}
-      className={`tag tag-${kind}`}
-      style={{ '--gap': `${gap}px` } as CSSProperties}
-      aria-hidden="true"
-    >
+    <div ref={ref} className={`tag tag-${kind}`} aria-hidden="true">
       {children}
     </div>
   );

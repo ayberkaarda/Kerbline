@@ -25,9 +25,15 @@ export function warning(to: Candidate, order: Order): { title: string; text: str
   switch (to.obstacle) {
     case 'TOO_LATE': {
       const late = to.deliveryAt ? spare(to.deliveryAt, order.dueUntil).text : `${minutes} min late`;
+      const ends = clock(order.dueUntil);
+      const when = !to.deliveryAt
+        ? `Nobody knows when ${to.courierId} arrives, and the promise ends at ${ends}.`
+        : clock(to.deliveryAt) === ends
+          ? `${to.courierId} arrives just after the promise ends at ${ends}.`
+          : `${to.courierId} arrives at ${clock(to.deliveryAt)}, the promise ends at ${ends}.`;
       return {
         title: 'This breaks a promise.',
-        text: `${to.courierId} arrives at ${to.deliveryAt ? clock(to.deliveryAt) : 'an unknown time'}, the promise ends at ${clock(order.dueUntil)}. The recipient sees the new time.`,
+        text: `${when} The recipient sees the new time.`,
         short: late,
       };
     }

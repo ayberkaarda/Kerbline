@@ -1,9 +1,8 @@
 import { type KeyboardEvent, useMemo, useRef } from 'react';
-import type { Courier, Path } from '../api/client';
+import type { Courier, Order, Path } from '../api/client';
 import { usePaths } from '../api/queries';
 import type { Look, Way } from '../map/engine';
 import { CityMap, Pin, Tag, useCloser, useEngine, Ways } from '../map/CityMap';
-import type { Place } from '../map/projection';
 import { type Board } from '../live/board';
 import { atRisk, byId, type Doing, doing, isOnlyAsked, waiting } from '../live/derive';
 import { useMedia } from '../ui/useMedia';
@@ -25,7 +24,7 @@ interface Props {
 }
 
 const PADDING = { top: 64, right: 72, bottom: 64, left: 72 };
-const SMALL_PADDING = { top: 40, right: 24, bottom: 26, left: 24 };
+const SMALL_PADDING = { top: 40, right: 24, bottom: 44, left: 24 };
 
 export function LiveMap({ board, now, chosen, onChoose }: Props) {
   const small = useMedia('(max-width: 45rem)');
@@ -86,9 +85,10 @@ function OnTheMap({ board, now, chosen, onChoose, small }: Props & { small: bool
   const risks = atRisk(board, now);
   const chosenCourier = chosen === null ? undefined : board.couriers.get(chosen);
   const chosenOrders = new Set(chosenCourier?.stops.map(({ orderId }) => orderId));
-  // More signs than that would only cover each other.
-  const signs = waiting(board).slice(0, 60);
+  const signs = byShop(waiting(board));
+  // After a busy round there are many offers. Then only the chosen one is told, and the list has the others.
   const asked = couriers.filter(({ offer }) => offer !== null);
+  const told = asked.length > 3 ? asked.filter(({ id }) => id === chosen) : asked;
 
   return (
     <>
@@ -182,7 +182,7 @@ function OnTheMap({ board, now, chosen, onChoose, small }: Props & { small: bool
       </div>
 
       {!small &&
-        asked.map(({ id, offer }) => (
+        told.map(({ id, offer }) => (
           <Tag key={id} at={id} rank={id === chosen ? 80 : 92} gap={24}>
             <span className="map-tag">
               #{offer?.orderIds.join(', #')} offered to {id}, {lasting(millis(offer?.expiresAt ?? now) - now)}{' '}
@@ -191,11 +191,11 @@ function OnTheMap({ board, now, chosen, onChoose, small }: Props & { small: bool
           </Tag>
         ))}
 
-      {signs.map((order) => (
+      {signs.map(([first]) => (
         <Pin
-          key={order.id}
-          id={`waiting ${order.id}`}
-          at={order.pickup}
+          key={first.id}
+          id={`waiting ${first.id}`}
+          at={first.pickup}
           radius={6}
           solid={false}
           className="under"
@@ -203,17 +203,18 @@ function OnTheMap({ board, now, chosen, onChoose, small }: Props & { small: bool
           <span className="sign-foot" aria-hidden="true" />
         </Pin>
       ))}
-      {signs.map((order, i) => (
-        <Tag
-          key={order.id}
-          at={order.pickup}
-          rank={i}
-          kind="post"
-          gap={chosenCourier?.stops.some((stop) => isSame(stop, order.pickup)) ? (small ? 9 : 13) : 0}
-        >
+      {signs.map(([first, ...others], i) => (
+        <Tag key={first.id} at={first.pickup} rank={i} kind="post">
           <span className="map-sign yellow">
-            <b>#{order.id}</b>
-            {!small && <span>{onSign(order, now)}</span>}
+            <b>
+              #{first.id}
+              {others.length > 0 && ` +${others.length}`}
+            </b>
+            {!small && (
+              <span>
+                {others.length > 0 ? `${others.length + 1} orders, no courier` : onSign(first, now)}
+              </span>
+            )}
           </span>
         </Tag>
       ))}
@@ -241,9 +242,17 @@ function CityWays({ looks, paths }: { looks: string; paths: Map<string, Path> })
   return <Ways ways={ways} />;
 }
 
-/** A shop often has several orders, and then a sign stands on a stop. */
-const isSame = (one: Place, other: Place) =>
-  one.latitude === other.latitude && one.longitude === other.longitude;
+/** One sign for each shop, with the most urgent order. More signs than that would only cover each other. */
+function byShop(orders: Order[]): [Order, ...Order[]][] {
+  const shops = new Map<string, [Order, ...Order[]]>();
+  for (const order of orders) {
+    const place = `${order.pickup.latitude} ${order.pickup.longitude}`;
+    const shop = shops.get(place);
+    if (shop) shop.push(order);
+    else shops.set(place, [order]);
+  }
+  return [...shops.values()].slice(0, 60);
+}
 
 function look(courier: Courier, states: Map<string, Doing>, chosen: string | null): Look {
   const lost = states.get(courier.id) === 'lost';

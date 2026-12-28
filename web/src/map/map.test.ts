@@ -106,7 +106,15 @@ describe('labels', () => {
   it('get a longer post if something stands in the way', () => {
     const sign = label(200, 300, { spots: spotsOnPost });
     const short = place([sign], [], size)[0];
-    const long = place([sign], [{ left: 100, top: 250, right: 300, bottom: 276 }], size)[0];
+    const long = place([sign], [{ left: 100, top: 250, right: 300, bottom: 276, soft: true }], size)[0];
     expect(long?.spot.y).toBeLessThan(short?.spot.y ?? 0);
+  });
+  it('cover a courier only if nobody must miss them', () => {
+    const everywhere = [{ left: 0, top: 0, right: size.width, bottom: size.height }];
+    const soft = everywhere.map((rect) => ({ ...rect, soft: true }));
+    const sign = label(200, 300, { spots: spotsOnPost });
+    expect(place([sign], soft, size)[0]).toBeNull();
+    expect(place([{ ...sign, insists: true }], soft, size)[0]).not.toBeNull();
+    expect(place([{ ...sign, insists: true }], everywhere, size)[0]).toBeNull();
   });
 });

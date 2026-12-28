@@ -68,7 +68,7 @@ button.row-what:focus-visible {
   outline: none;
 }
 button.row-what:focus-visible::after {
-  outline: 3px solid var(--damson);
+  outline: 2.5px solid var(--asphalt);
   outline-offset: -2px;
 }
 .row-more {

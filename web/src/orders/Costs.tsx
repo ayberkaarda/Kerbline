@@ -85,7 +85,7 @@ export function CostTable(props: Props) {
               const on = courierId === chosen?.courierId;
               return (
                 <tr key={courierId} className={on ? 'chosen' : ''}>
-                  <th scope="row">
+                  <th scope="row" colSpan={valid ? 1 : columns.length + 1}>
                     <button
                       type="button"
                       aria-pressed={on}
@@ -98,11 +98,12 @@ export function CostTable(props: Props) {
                       {why !== null && <span className="cost-obstacle">{why}</span>}
                     </button>
                   </th>
-                  {columns.map((term) => (
-                    <td key={term} className={points(weighted(candidate, term)) === '0.0' ? 'muted' : ''}>
-                      {valid ? points(weighted(candidate, term)) : ''}
-                    </td>
-                  ))}
+                  {valid &&
+                    columns.map((term) => (
+                      <td key={term} className={points(weighted(candidate, term)) === '0.0' ? 'muted' : ''}>
+                        {points(weighted(candidate, term))}
+                      </td>
+                    ))}
                   <td>
                     {valid ? <b>{points(candidate.cost?.total ?? 0)}</b> : <span className="muted">Out</span>}
                   </td>

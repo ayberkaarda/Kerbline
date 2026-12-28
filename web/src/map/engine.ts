@@ -1,5 +1,5 @@
 import type { City, StreetKind, Tile } from './city';
-import { type Label, type Placed, place as placeLabels, type Rect, type Spot } from './labels';
+import { type Label, type Placed, place as placeLabels, spotsOnPost, type Spot, type Taken } from './labels';
 import {
   around,
   type Box,
@@ -150,6 +150,8 @@ export class MapEngine {
     const tag = this.tags.get(id);
     if (tag?.element !== element) {
       element.dataset['tag'] = id;
+      // Until it has a place.
+      element.toggleAttribute('data-hidden', true);
       const added: Tag = { element, at, rank, spots, room, forms: [], current: null };
       this.tags.set(id, added);
       this.measure(added);
@@ -315,8 +317,8 @@ export class MapEngine {
     const { ground, ways, places, labels } = this.stale;
     this.stale = { ground: false, ways: false, places: false, labels: false };
     if (ground) this.drawGround();
-    if (ways || riding) this.drawWays();
     if (labels) this.placeTags();
+    if (ways || labels || riding) this.drawWays();
     if (places || labels || riding) this.moveElements();
     if (riding || this.glide) this.mark('places');
   }
@@ -408,6 +410,16 @@ export class MapEngine {
           break;
       }
     }
+    // The posts of the signs are drawn here, so that they are behind the couriers and never cross one out.
+    const posts = new Path2D();
+    for (const { at, spots, current, forms } of this.tags.values()) {
+      const foot = typeof at === 'string' ? this.pins.get(at)?.now : at;
+      if (spots !== spotsOnPost || !current || !foot) continue;
+      const height = forms[current.form]?.height ?? 0;
+      posts.moveTo(foot.x, foot.y);
+      posts.lineTo(foot.x, foot.y + (current.spot.y + height) / scale);
+    }
+    stroke(posts, COLOURS.asphalt, 3);
   }
 
   private where(at: Point | string): Point | null {
@@ -416,29 +428,27 @@ export class MapEngine {
   }
 
   private placeTags() {
-    const taken: Rect[] = [];
+    const taken: Taken[] = [];
     for (const { solid, now, radius } of this.pins.values()) {
       if (!solid) continue;
       const { x, y } = toScreen(this.view, this.size, now);
-      taken.push({ left: x - radius, top: y - radius, right: x + radius, bottom: y + radius });
+      taken.push({ left: x - radius, top: y - radius, right: x + radius, bottom: y + radius, soft: true });
     }
     for (const chrome of this.stage.querySelectorAll<HTMLElement>('[data-chrome]')) {
       const { offsetLeft: left, offsetTop: top, offsetWidth, offsetHeight } = chrome;
       taken.push({ left, top, right: left + offsetWidth, bottom: top + offsetHeight });
     }
     const tags = [...this.tags.values()].filter(({ at }) => this.where(at) !== null);
-    const labels = tags.map<Label>((tag) => ({ ...tag, at: this.where(tag.at) as Point }));
+    const labels = tags.map<Label>((tag) => ({
+      ...tag,
+      at: this.where(tag.at) as Point,
+      insists: tag.spots === spotsOnPost,
+    }));
     placeLabels(labels, taken, this.size).forEach((placed, i) => {
       const tag = tags[i] as Tag;
       tag.current = placed;
       tag.element.toggleAttribute('data-hidden', placed === null);
       tag.element.toggleAttribute('data-compact', placed ? placed.form > 0 : tag.forms.length > 1);
-      if (placed) {
-        const { spot } = placed;
-        const { height } = tag.forms[placed.form] as Size;
-        tag.element.style.setProperty('--post', `${-spot.y - height}px`);
-        tag.element.style.setProperty('--foot', `${-spot.x}px`);
-      }
     });
   }
 

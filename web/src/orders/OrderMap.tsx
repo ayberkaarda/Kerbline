@@ -23,7 +23,7 @@ interface Props {
 }
 
 const PADDING = { top: 72, right: 88, bottom: 56, left: 88 };
-const SMALL_PADDING = { top: 40, right: 30, bottom: 34, left: 30 };
+const SMALL_PADDING = { top: 40, right: 30, bottom: 50, left: 30 };
 
 /** The order, everybody who was compared, and the way of the one who has it. */
 export function OrderMap(props: Props) {
@@ -106,7 +106,7 @@ function OnTheMap({ order, courier, path, candidates, couriers, chosen, now, sma
           <span className="drop-mark" aria-hidden="true" />
         </Pin>
       )}
-      <Tag at={order.pickup} rank={0} kind="post" gap={isOwn('PICKUP') < 0 ? 0 : small ? 9 : 13}>
+      <Tag at={order.pickup} rank={0} kind="post">
         <span className={order.state === 'PLACED' ? 'map-sign yellow' : 'map-sign'}>
           <b>#{order.id}</b>
           {!small && <span>{order.pickup.name}</span>}

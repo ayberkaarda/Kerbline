@@ -66,7 +66,8 @@ export function RouteTable({ courier, path, lost, orders }: Props) {
                     </span>
                   </th>
                   <td>
-                    {leg && (
+                    {leg && leg.meters < 10 && <small className="alone">already there</small>}
+                    {leg && leg.meters >= 10 && (
                       <>
                         {minutes(leg.seconds)}
                         <small>{kilometers(leg.meters)}</small>
