@@ -93,8 +93,8 @@ export function CostTable(props: Props) {
                         onPick(courierId);
                       }}
                     >
-                      <b>{courierId}</b>
-                      {courierId === holder && <span className="cost-role"> {role(order, current)}</span>}
+                      <b>{courierId}</b>{' '}
+                      {courierId === holder && <span className="cost-role">{role(order, current)}</span>}
                       {why !== null && <span className="cost-obstacle">{why}</span>}
                     </button>
                   </th>
