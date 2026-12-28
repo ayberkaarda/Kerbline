@@ -1,5 +1,6 @@
 package dev.kerbline.server;
 
+import dev.kerbline.server.dispatch.TestRounds;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
@@ -11,7 +12,10 @@ import org.springframework.context.annotation.Import;
 /** Runs against the real application, connected to PostgreSQL as the restricted runtime role. */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
-@SpringBootTest
+@SpringBootTest(
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        // Tests start each round themselves. The containers would say this too late for a condition.
+        properties = "kerbline.planning.enabled=false")
 @AutoConfigureMockMvc
-@Import({Infrastructure.class, Api.class, City.class})
+@Import({Infrastructure.class, Api.class, City.class, TestRounds.class})
 public @interface IntegrationTest {}

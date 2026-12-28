@@ -109,12 +109,16 @@ class RaceTest {
 
     /** The courier does the first thing on the list. */
     private Object nextStop(String courier) {
-        JsonNode stop = api.admin()
-                .get("/v1/couriers/" + courier)
-                .expect(200)
-                .body()
-                .path("stops")
-                .path(0);
+        JsonNode now = api.admin().get("/v1/couriers/" + courier).expect(200).body();
+        JsonNode offer = now.path("offer");
+        if (!offer.isNull()) {
+            // Every fifth one is not wanted. 409 if all its orders were taken back in this moment.
+            String answer = offer.path("id").asLong() % 5 == 0 ? "reject" : "accept";
+            assertThat(city.answer(offer.path("id").asLong(), answer, courier).status())
+                    .isIn(200, 409);
+            return offer;
+        }
+        JsonNode stop = now.path("stops").path(0);
         if (!stop.isMissingNode()) {
             String what = stop.path("kind").asString().equals("PICKUP") ? "picked-up" : "delivered";
             // 409 if the order was taken back in this moment.
@@ -126,7 +130,8 @@ class RaceTest {
 
     private static int open() {
         return Infrastructure.superuser()
-                .sql("select count(*) from delivery_order where state in ('PLACED', 'ASSIGNED', 'PICKED_UP')")
+                .sql(
+                        "select count(*) from delivery_order where state in ('PLACED', 'OFFERED', 'ASSIGNED', 'PICKED_UP')")
                 .query(Integer.class)
                 .single();
     }

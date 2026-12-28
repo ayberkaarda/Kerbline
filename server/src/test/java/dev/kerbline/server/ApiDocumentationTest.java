@@ -29,7 +29,7 @@ class ApiDocumentationTest {
     @Test
     void saysWhatIsAlwaysThereAndWhatAProblemLooksLike() {
         JsonNode schemas = document().at("/components/schemas");
-        assertThat(schemas.at("/OrderView/required").values()).hasSize(14);
+        assertThat(schemas.at("/OrderView/required").values()).hasSize(16);
         assertThat(schemas.at("/OrderView/properties/courierId/type").toString())
                 .contains("null");
         assertThat(document()

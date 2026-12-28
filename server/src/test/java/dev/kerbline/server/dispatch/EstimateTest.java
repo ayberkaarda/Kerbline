@@ -43,6 +43,7 @@ class EstimateTest {
 
         String courier = city.courier(6, 46.045);
         planner.run();
+        city.acceptAll();
         JsonNode planned = estimate(order);
         Instant pickup = instant(planned.path("pickupAt"));
         // From the pickup it is more than a kilometer, after two minutes at the shop.
@@ -65,6 +66,7 @@ class EstimateTest {
         assertThat(path(courier).path("legs").values()).isEmpty();
         city.place(2);
         planner.run();
+        city.acceptAll();
 
         JsonNode path = path(courier);
         assertThat(path.path("source").asString()).contains("OpenStreetMap");

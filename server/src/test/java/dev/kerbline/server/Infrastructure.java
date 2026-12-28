@@ -1,9 +1,15 @@
 package dev.kerbline.server;
 
 import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.Map;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
@@ -63,6 +69,41 @@ public class Infrastructure {
                 ADMIN_KEY);
     }
 
+    /** The clock of the service. Tests put it forward instead of waiting. */
+    public static final class TestClock extends Clock {
+
+        private volatile Duration ahead = Duration.ZERO;
+
+        public void forward(Duration time) {
+            ahead = ahead.plus(time);
+        }
+
+        public void reset() {
+            ahead = Duration.ZERO;
+        }
+
+        @Override
+        public Instant instant() {
+            return Instant.now().plus(ahead);
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            throw new UnsupportedOperationException();
+        }
+    }
+
+    @Bean
+    @Primary
+    TestClock testClock() {
+        return new TestClock();
+    }
+
     /** For what the service itself may not do. */
     public static JdbcClient superuser() {
         return JdbcClient.create(new DriverManagerDataSource(POSTGRES.getJdbcUrl(), "postgres", "superuser"));
@@ -84,7 +125,9 @@ public class Infrastructure {
                     "spring.data.redis.url",
                     () -> "redis://%s:%d".formatted(REDIS.getHost(), REDIS.getMappedPort(6379)));
             // Tests say themselves when a round begins.
-            registry.add("kerbline.planning.enabled", () -> "false");
+            registry.add("kerbline.live.secret", () -> "test-secret-0123456789-0123456789-0123");
+            registry.add("kerbline.positions.reload", () -> "500ms");
+            registry.add("kerbline.live.every", () -> "100ms");
             registry.add("kerbline.positions.partitions", () -> "3");
         };
     }
