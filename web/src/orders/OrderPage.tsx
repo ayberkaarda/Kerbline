@@ -51,11 +51,6 @@ function OrderLoader({ id }: { id: number }) {
   const { board } = useLive();
   const onBoard = board?.orders.get(id);
   const courier = board?.couriers.get(onBoard?.courierId ?? '');
-  const news = onBoard
-    ? [onBoard.state, onBoard.courierId, onBoard.pinned, onBoard.previous?.endedAt, courier?.offer?.id].join(
-        ' ',
-      )
-    : 'over';
   // An order never comes back once it is over, so nothing can be newer than that.
   const known = board?.over.get(id) ?? onBoard;
   const asked = useOrder(id, known === undefined);
@@ -80,7 +75,16 @@ function OrderLoader({ id }: { id: number }) {
       </main>
     );
   }
-  return <OrderView order={order} courier={courier} news={`${news} ${courier ? routeKey(courier) : ''}`} />;
+  // Whenever this is different, the history and the couriers are asked for again.
+  const news = [
+    order.state,
+    order.courierId,
+    order.pinned,
+    order.previous?.endedAt,
+    courier?.offer?.id,
+    courier && routeKey(courier),
+  ].join(' ');
+  return <OrderView order={order} courier={courier} news={news} />;
 }
 
 interface ViewProps {
