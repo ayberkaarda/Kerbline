@@ -128,9 +128,22 @@
     text-decoration: none;
   }
   .header-state {
+    align-items: center;
     margin-right: 0;
   }
-  .header-lost span {
-    display: none;
+  /* There is only room for what happened and since when. A screen reader says all of it. */
+  .header-lost {
+    line-height: 1.125rem;
+  }
+  .header-lost b {
+    display: block;
+  }
+  .header-more {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }

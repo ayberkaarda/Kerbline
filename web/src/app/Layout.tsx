@@ -73,16 +73,20 @@ function Connection(): ReactNode {
         {status.name === 'lost' && (
           <>
             <b>Connection lost.</b>
-            <span>
-              {status.since === null ? ` ${status.reason}` : ` What you see is from ${clock(status.since)}.`}
-            </span>
+            {status.since === null ? (
+              <span className="header-more"> {status.reason}</span>
+            ) : (
+              <span>
+                <span className="header-more"> What you see is</span> from {clock(status.since)}.
+              </span>
+            )}
           </>
         )}
         {status.name === 'refused' && <b>{status.reason}</b>}
         {status.name === 'loading' && (
           <>
             <b>Loading again.</b>
-            <span> What you see may be out of date.</span>
+            <span className="header-more"> What you see may be out of date.</span>
           </>
         )}
         {(status.name === 'live' || status.name === 'starting') && sample && 'Sample data'}
